@@ -1,6 +1,12 @@
 # Gold in them Hills
 
-A personal tool for finding promising gold-panning spots in western Washington. Give it a ZIP code and a distance. It ranks nearby stretches of stream using historic mines and placers, geology, stream shape and old mining claims. It checks land status and the WDFW *Gold and Fish* work window, and Claude writes a short field note for each top stretch.
+A personal tool for finding promising gold-panning spots in western Washington. Give it a ZIP code and a distance. It ranks nearby stretches of stream using historic mines and placers, geology, stream shape and old mining claims. It checks land status and the WDFW *Gold and Fish* work window. For each top stretch it then:
+
+- marks dig spots (gravel bars, gradient breaks, bedrock narrows, benches, confluences) found in 1 m lidar terrain,
+- works out the best months from 30 years of USGS gauge records and flags recent floods that moved gravel,
+- pulls the 1955 state survey's description of the placers and mines involved,
+
+and Claude writes a short field note that uses all of it.
 
 - [Plan and decisions](docs/plan.md)
 - [Data sources](docs/data-sources.md)
@@ -37,6 +43,7 @@ cd viewer && npm install
 uv run gold run --zip 98294 --miles 60          # rank + field notes + publish (a few minutes)
 uv run gold run --zip 98294 --miles 60 --provider fake   # offline dry run, no Claude usage
 uv run gold resume <runId>                      # continue after a usage limit or Ctrl-C
+uv run gold conditions <runId>                  # refresh "water now" from USGS gauges (no Claude usage)
 uv run gold list                                # published runs
 uv run gold show <runId>                        # ranked list in the terminal
 uv run gold validate --strict                   # test the scorer on hidden known placers
@@ -44,7 +51,7 @@ uv run gold validate --strict                   # test the scorer on hidden know
 cd viewer && npm run dev                        # open http://localhost:5178
 ```
 
-Run options: `--top 15 --also 10` set how many stretches get field notes in the default view (public land, within `--max-hike-mi 2`). `--more 40` adds further stretches, such as private land or longer hikes, without notes, so the viewer's filters have something to show. `--model claude-sonnet-5-5` gives richer notes.
+Run options: `--top 15 --also 10` set how many stretches get field notes in the default view (public land, within `--max-hike-mi 2`). `--more 40` adds further stretches, such as private land or longer hikes, without notes, so the viewer's filters have something to show. `--model claude-sonnet-5-5` gives richer notes. `--no-lidar` skips the terrain step (it downloads ~10 MB of elevation per stretch the first time and takes a few minutes per run).
 
 ## Refreshing data
 

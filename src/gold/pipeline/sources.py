@@ -95,6 +95,9 @@ SOURCES: list[Source] = [
     Source("census", "Census counties, tribal areas and ZIP code (ZCTA) centroids", _census),
     Source("nhdplus_hr", "USGS NHDPlus High Resolution streams", _nhd),
     Source("gold_and_fish", "WDFW Gold and Fish pamphlet (work times)", _gold_and_fish),
+    Source("bulletin42", "Huntting 1955, Gold in Washington (WA DMG Bulletin 42)",
+           lambda force: download("https://file.dnr.wa.gov/publications/ger_b42_gold_in_washington.pdf",
+                                  RAW / "texts" / "ger_b42_gold_in_washington.pdf", force=force)),
     Source("osm", "OpenStreetMap Washington extract (roads and trails)",
            lambda force: download(OSM_URL, RAW / "osm" / "washington-latest.osm.pbf", force=force)),
 ]

@@ -31,6 +31,46 @@ export type Source = {
   commodities: string | null;
   location_uncertainty_m: number;
   location_description: string | null;
+  bulletin_42_1955?: string | null;
+};
+
+export type Account = { name: string; kind: string; text: string };
+
+export type Spot = {
+  label: string;
+  kind: "bar" | "gradient" | "narrows" | "bench" | "confluence";
+  what: string;
+  lon: number;
+  lat: number;
+  m_from_top: number;
+  strength: number;
+  [fact: string]: unknown;
+};
+
+export type Terrain = {
+  spots: Spot[];
+  note?: string;
+  profile?: { length_m: number; drop_m: number; typical_valley_floor_width_m: number | null };
+  pixel_m?: number;
+  lidar?: { name: string | null; pixel_m: number | null };
+  overlay?: { image: string; coordinates: [number, number][] };
+};
+
+export type Flood = { season: string; biggest_daily_flow_cfs_at_gauge: number; date: string; vs_typical_yearly_peak: number };
+
+export type Water = {
+  gauge: { gauge_id: string; gauge_name: string; relation: string; distance_km: number; same_stream: boolean;
+    regulated?: boolean; scale_to_here: number };
+  history: {
+    median_flow_by_month_cfs_est_here: Record<string, number>;
+    low_water_months: string[];
+    best_months_in_work_window: string[];
+    typical_yearly_peak_daily_flow_cfs_at_gauge: number | null;
+    floods: Flood[];
+    record_years: number;
+  };
+  now: { time: string; flow_cfs_at_gauge: number; flow_cfs_est_here: number; percentile_for_date: number | null;
+    level: string | null } | null;
 };
 
 export type Evidence = {
@@ -57,6 +97,7 @@ export type Evidence = {
     multipliers: Record<string, number>;
   };
   upstream_sources_within_15km: Source[];
+  placer_accounts_on_this_stream_1955?: Account[] | null;
   mining_claims_within_15km_upstream?: {
     placer_claims_closed: number;
     placer_claims_active: number;
@@ -98,6 +139,8 @@ export type Result = {
   evidence: Evidence;
   note: FieldNote | null;
   note_status: string;
+  water?: Water | null;
+  terrain?: Terrain | null;
 };
 
 export type Run = {
@@ -111,4 +154,5 @@ export type Run = {
   origin: { zip: string; lat: number; lon: number };
   counts: Record<string, number>;
   results: Result[];
+  conditions_updated?: string;
 };

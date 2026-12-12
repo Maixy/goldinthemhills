@@ -15,7 +15,8 @@ Island, San Juan.
 | Same service, layer 22 "Mining Districts" (polygons) | ✅ | Historic districts: Monte Cristo, Silverton, Sultan, Darrington, Index, Slate Creek, Mount Baker, Ruby Creek, Money Creek, Miller River, etc. |
 | Same service, layers 8–9 "Inactive and Abandoned Mines" | ✅ (fetched, not yet scored) | Field-visited sites with on-the-ground notes (incl. `on_floodplain`, `surface_waters_in_area`). |
 | USGS MRDS (`mrdata.usgs.gov/mrds/mrds-csv.zip`) | 🟡 | Reachable, not used yet. National; mostly overlaps WGS, but useful for cross-checking and deposit-type labels. |
-| WGS Bulletin 37 (Huntting 1956, *Inventory of Washington Minerals*) and OFR 90-18 | 🟡 | Cited in the gold layer's comments for assays and production; the original text gives placer descriptions (which bar, which gravel). Worth extracting for the top sites. |
+| **Huntting 1955, *Gold in Washington*** (WA DMG Bulletin 42) — `file.dnr.wa.gov/publications/ger_b42_gold_in_washington.pdf` | ✅ | Every known lode and placer gold occurrence, county by county: township-range-section, deposit, assays (often $ per cubic yard), production. The OCR text is parsed into 145 western-WA entries (`gold build --only history`); 111 WGS gold sites link to their entry by county and name, and placer entries are matched to streams by name ("on Sultan R."), respecting forks. |
+| WGS Bulletin 37 (Huntting 1956, *Inventory of Washington Minerals*) | 🟡 | Same author and much the same entries as Bulletin 42 for gold; not needed while B42 is used. |
 
 **Data-quality warning:** 331 of 459 western-WA gold sites are flagged "coordinate accuracy highly variable". The scorer must treat each site as a fuzzy area, not a precise pin, and should lean on the site's stream and district rather than its exact coordinates.
 
@@ -31,7 +32,7 @@ Island, San Juan.
 
 | Source | Status | Notes |
 |---|---|---|
-| USGS NGDB geochemistry release (Nov 2025, DOI 10.5066/P13R9LPV) | 🟡 | 1.5M samples nationally; a 297 MB Parquet zip exists, but ScienceBase serves it only through its browser app (direct and S3 links return HTML/403). Download `Geochem_DataRelease_2025_11_18.parquet.zip` by hand from the DOI page into `data/raw/ngdb/`. Gold is spread across several columns with **mixed ppm/ppb units**, so normalize carefully. |
+| USGS NGDB geochemistry release (Nov 2025, DOI 10.5066/P1FXE9GK; ScienceBase item 63a107a0d34e0de3a1f2795f) | 🟡 | 1.5M samples nationally; a 297 MB Parquet zip exists, but ScienceBase serves it only through its browser app (direct and S3 links return HTML/403). Download `Geochem_DataRelease_2025_11_18.parquet.zip` by hand from the DOI page into `data/raw/ngdb/`. Gold is spread across several columns with **mixed ppm/ppb units**, so normalize carefully. |
 | NURE HSSR stream sediments | ❓ | Check which western WA 1°×2° quads were sampled. |
 | WGS Rock Geochemistry layer | 🟡 | Reachable, not used. Mostly major oxides; low value for gold. |
 
@@ -40,8 +41,9 @@ Island, San Juan.
 | Source | Status | Notes |
 |---|---|---|
 | USGS NHDPlus HR (HUC4 1711 Puget Sound, 1710 coastal, 1708 lower Columbia) | ✅ | Stream lines, flow direction, upstream catchments. |
-| USGS 3DEP 10 m DEM | 🟡 | Not needed for v1: NHDPlus HR already carries smoothed elevations and slope per reach. |
-| WA DNR lidar | 🟡 | Much finer terrain detail; possibly useful later for old tailings and terraces. |
+| **USGS 3DEP 1 m bare-earth lidar** (`elevation.nationalmap.gov/.../3DEPElevation/ImageServer`, `exportImage`) | ✅ | Downloaded per stretch during a run (cached in `data/raw/dem/`). Most western WA valleys have 1 m lidar (e.g. WA_Western_North_2016, WA_GlacierPeak_2014, WA_KingCounty_2021). Used for dig spots and the terrain tint. |
+| **USGS Water Data OGC API** (`api.waterdata.usgs.gov/ogcapi/v0`) | ✅ | 168 active daily-discharge gauges in the region (`gold build --only gauges`), snapped to the stream network. 30 years of daily means per gauge (cached in `data/raw/usgs/daily/`) give monthly flows, low-water months and flood history; `latest-continuous` gives flow now. |
+| WA DNR lidar portal | 🟡 | Same lidar as 3DEP in most places; no programmatic download needed. |
 
 ## 5. Can I legally pan here?
 

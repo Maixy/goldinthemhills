@@ -5,6 +5,8 @@
   gold run --zip 98294 --miles 60            rank, write field notes, publish a run
   gold resume <runId>                        continue a paused run (usage limit, Ctrl-C)
   gold renote <runId> [--prompt-set v2] [--model ...]   rewrite a run's field notes, same ranking
+  gold spots <runId>                         add missing lidar dig spots, rewrite those notes
+  gold conditions <runId>                    refresh current river flows for a run (no model calls)
   gold publish <runId>                       re-publish a run's results.json
   gold list                                  list published runs
   gold show <runId>                          print a run's ranked list
@@ -39,15 +41,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--miles", type=float, default=60)
     r.add_argument("--provider", default="claude-code", choices=["claude-code", "fake"])
     r.add_argument("--model", default=None, help="default claude-haiku-5-5")
-    r.add_argument("--prompt-set", default="v2")
+    r.add_argument("--prompt-set", default="v3")
     r.add_argument("--top", type=int, default=15)
     r.add_argument("--also", type=int, default=10)
     r.add_argument("--more", type=int, default=40, help="extra ranked stretches outside the default filters")
     r.add_argument("--max-hike-mi", type=float, default=2.0)
     r.add_argument("--label", default="")
     r.add_argument("--no-notes", action="store_true", help="rank and publish without field notes")
+    r.add_argument("--no-lidar", action="store_true", help="skip lidar dig spots (faster)")
 
-    for name in ("resume", "publish", "show"):
+    for name in ("resume", "publish", "show", "conditions", "spots"):
         s = sub.add_parser(name)
         s.add_argument("run_id")
     rn = sub.add_parser("renote", help="rewrite field notes for an existing run (ranking unchanged)")
@@ -73,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         from gold.engine import run as R
         model = a.model or (R.DEFAULT_MODEL if a.provider == "claude-code" else "fake-model")
         state = R.create_run(a.zip, a.miles, provider=a.provider, model=model, prompt_set=a.prompt_set,
-                             n_main=a.top, n_also=a.also, n_more=a.more, max_hike_mi=a.max_hike_mi, label=a.label)
+                             n_main=a.top, n_also=a.also, n_more=a.more, max_hike_mi=a.max_hike_mi, label=a.label,
+                             lidar=not a.no_lidar)
         if not a.no_notes:
             state = R.write_notes(state)
         R.publish(state)
@@ -95,6 +99,13 @@ def main(argv: list[str] | None = None) -> int:
         st = R.write_notes(st)
         R.publish(st)
         return 2 if st["status"] == "paused" else 0
+    elif a.cmd == "spots":
+        from gold.engine import run as R
+        st = R.fill_spots(a.run_id)
+        return 2 if st["status"] == "paused" else 0
+    elif a.cmd == "conditions":
+        from gold.engine import run as R
+        R.conditions(a.run_id)
     elif a.cmd == "publish":
         from gold.engine import run as R
         R.publish(R.load_state(a.run_id))
