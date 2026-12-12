@@ -3,7 +3,7 @@ import { type GeoJSONSource, type Map as MLMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "./style.css";
-import type { Result, Run, RunIndexEntry } from "./types";
+import type { Result, Run, RunIndexEntry, Spot, Water } from "./types";
 
 // Vite pre-bundles maplibre-gl, which breaks its default worker lookup; point it at the file.
 maplibregl.setWorkerUrl(workerUrl);
@@ -54,6 +54,8 @@ const scoreColor = (s: number) =>
 let run: Run | null = null;
 let selected: string | null = null;
 let markers: Marker[] = [];
+let spotMarkers: Marker[] = [];
+let terrainOn = true;
 const filters = { showPrivate: false, openNow: false, hikeMi: 2, sort: "score" as "score" | "distance" };
 
 function visible(r: Result): boolean {
@@ -170,8 +172,96 @@ function chips(r: Result): string {
   const claims = r.evidence.active_claims_here;
   return `<span class="chip ${landCls}">${esc(landLabel)}</span><span class="chip ${s.cls}">${esc(s.label)}</span>` +
     (claims.count ? `<span class="chip closed">Active claim nearby</span>` : "") +
+    waterChip(r.water) +
     (r.evidence.land.large_river_bed_may_be_state_aquatic_land
       ? `<span class="chip varies" title="${esc(r.evidence.land.aquatic_land_note)}">Big river: DNR aquatic-land permit?</span>` : "");
+}
+
+const WATER_CLS: Record<string, string> = { "very low": "open", low: "open", normal: "unknown", high: "varies", "very high": "closed" };
+
+function waterChip(w: Water | null | undefined): string {
+  if (!w?.now?.level) return "";
+  return `<span class="chip ${WATER_CLS[w.now.level] ?? "unknown"}" title="${esc(w.gauge.gauge_name)}, ${esc(new Date(w.now.time).toLocaleString())}">Water ${esc(w.now.level)}</span>`;
+}
+
+const SPOT_COLOR: Record<string, string> = {
+  bar: "#d4a017", gradient: "#c0582b", narrows: "#6b4f9e", bench: "#8a6d3b", confluence: "#2f7fbf",
+};
+const SPOT_FACTS: Record<string, (s: Spot) => string> = {
+  bar: (s) => `${s.area_m2} m², ${s.height_above_water_m} m above the water${s.inside_of_bend ? ", inside of a bend" : ""}${s.below_gradient_break ? ", below a steep run" : ""}`,
+  gradient: (s) => `bed slope ${s.slope_above_pct}% above → ${s.slope_below_pct}% below`,
+  narrows: (s) => `valley floor ${s.valley_floor_width_m} m wide (typical ${s.typical_width_m} m), banks ~${s.bank_slope_deg}°`,
+  bench: (s) => `${s.area_m2} m², ${s.height_above_water_m} m above the water, ${s.distance_from_water_m} m from it`,
+  confluence: (s) => `${esc(s.tributary)} joins`,
+};
+
+function spotsHtml(r: Result): string {
+  const t = r.terrain;
+  if (!t) return "";
+  if (!t.spots.length) return `<h4>Dig spots from lidar</h4><p class="muted">${esc(t.note ?? "No clear spots found in the terrain.")}</p>`;
+  return `<h4>Dig spots from lidar <label class="tint"><input type="checkbox" id="tint" ${terrainOn ? "checked" : ""}> terrain tint</label></h4>
+    <ul class="spots">${t.spots.map((s) => `<li data-spot="${s.label}"><span class="spot" style="background:${SPOT_COLOR[s.kind]}">${s.label}</span>
+      <b>${esc(s.what)}</b> <span class="muted">${(s.m_from_top / 1000 / KM_PER_MI).toFixed(2)} mi down the stretch · ${SPOT_FACTS[s.kind]?.(s) ?? ""}</span></li>`).join("")}</ul>
+    <p class="muted small">Found automatically from ${t.lidar?.name ? `lidar (${esc(t.lidar.name)}, ${t.lidar.pixel_m} m)` : "USGS 3DEP elevation"}. The tint shows height above the water: blue at water level, gold at bar height, tan for benches. Terrain changes after floods; check each spot on the ground.</p>`;
+}
+
+function waterHtml(r: Result): string {
+  const w = r.water;
+  if (!w) return "";
+  const h = w.history;
+  const flows = h.median_flow_by_month_cfs_est_here;
+  const max = Math.max(...Object.values(flows), 1);
+  const g = r.evidence.gold_and_fish;
+  const inWindow = (m: string) => {
+    if (g.status !== "open-window" || !g.window_start_mmdd || !g.window_end_mmdd) return false;
+    const k = MONTHS.indexOf(m) + 1, a = Number(g.window_start_mmdd.slice(0, 2)), b = Number(g.window_end_mmdd.slice(0, 2));
+    return a <= b ? k >= a && k <= b : k >= a || k <= b;
+  };
+  const bars = MONTHS.map((m) => {
+    const v = flows[m] ?? 0;
+    const cls = h.best_months_in_work_window.includes(m) ? "best" : inWindow(m) ? "win" : "";
+    return `<div class="mbar ${cls}" title="${m}: ~${v} cfs"><i style="height:${Math.max(2, Math.round((v / max) * 48))}px"></i><span>${m[0]}</span></div>`;
+  }).join("");
+  const flood = h.floods.map((f) => `${esc(f.season)}: biggest flow ${f.vs_typical_yearly_peak >= 1 ? `<b>${f.vs_typical_yearly_peak}× a typical year's peak</b>` : `${f.vs_typical_yearly_peak}× a typical year's peak`} (${esc(f.date)})`).join("<br>");
+  const fresh = h.floods.some((f) => f.vs_typical_yearly_peak >= 1.2);
+  const now = w.now ? `<p><b>Now:</b> ${esc(w.now.level ?? "unknown")} for the date${w.now.percentile_for_date != null ? ` (${w.now.percentile_for_date}th percentile)` : ""} · ~${w.now.flow_cfs_est_here.toLocaleString()} cfs here
+    <span class="muted">(${w.now.flow_cfs_at_gauge.toLocaleString()} cfs at the gauge, ${esc(new Date(w.now.time).toLocaleString())}${run?.conditions_updated ? `; refresh with <code>gold conditions ${esc(run.id)}</code>` : ""})</span></p>` : "";
+  return `<h4>Water</h4>
+    ${now}
+    <div class="months">${bars}</div>
+    <p class="small">Typical flow by month, estimated for this stretch. <span class="swatch best"></span> best months (lowest water inside the work window) · <span class="swatch win"></span> other work-window months.
+      ${h.best_months_in_work_window.length ? `<br><b>Best time:</b> ${esc(h.best_months_in_work_window.join(", "))}.` : ""}</p>
+    ${flood ? `<p class="small">${flood}${fresh ? `<br><b>A big flood moved gravel recently</b>: bars and bedrock cracks may hold fresh gold.` : ""}</p>` : ""}
+    <p class="muted small">Gauge: ${esc(w.gauge.gauge_name)} (${w.gauge.same_stream ? `same stream, ${w.gauge.distance_km} km ${esc(w.gauge.relation)}` : `nearby stream ${w.gauge.distance_km} km away, used as a guide`}${w.gauge.regulated ? "; flow is dam-regulated" : ""}). ${h.record_years} years of daily records. Estimates are rough.</p>`;
+}
+
+function accountsHtml(r: Result): string {
+  const acc = r.evidence.placer_accounts_on_this_stream_1955;
+  if (!acc?.length) return "";
+  return `<h4>Placer accounts on this stream (1955)</h4>
+    <ul class="accounts">${acc.map((a) => `<li><b>${esc(a.name)}</b>: ${esc(a.text)}</li>`).join("")}</ul>
+    <p class="muted small">From Huntting, <i>Gold in Washington</i> (WA Division of Mines and Geology Bulletin 42, 1955). Values are 1950s dollars per cubic yard, when gold was $35/oz.</p>`;
+}
+
+function showTerrain(r: Result | null) {
+  spotMarkers.forEach((m) => m.remove());
+  spotMarkers = [];
+  if (map.getLayer("terrain")) map.removeLayer("terrain");
+  if (map.getSource("terrain")) map.removeSource("terrain");
+  if (!r?.terrain || !run) return;
+  const ov = r.terrain.overlay;
+  if (ov && terrainOn) {
+    map.addSource("terrain", { type: "image", url: `/${run.id}/terrain/${ov.image}`, coordinates: ov.coordinates as [[number, number], [number, number], [number, number], [number, number]] });
+    map.addLayer({ id: "terrain", type: "raster", source: "terrain", paint: { "raster-opacity": 0.85 } }, "radius");
+  }
+  spotMarkers = r.terrain.spots.map((s) => {
+    const el = document.createElement("div");
+    el.className = "spot pin-spot";
+    el.textContent = s.label;
+    el.style.background = SPOT_COLOR[s.kind];
+    el.title = `${s.label}: ${s.what}`;
+    return new Marker({ element: el }).setLngLat([s.lon, s.lat]).addTo(map);
+  });
 }
 
 function renderList() {
@@ -225,13 +315,15 @@ function renderDetail(r: Result) {
       <h4>Cautions</h4><ul class="cautions">${n.cautions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
       <div class="opinion ${verdict}"><b>Second opinion: ${verdict === "agree" ? "score looks right" : verdict === "stronger" ? "may be better than scored" : "may be weaker than scored"}.</b> ${esc(n.second_opinion.reason)}</div>`
       : `<p class="muted">${r.note_status === "pending" ? "Field note pending: run <code>gold resume " + esc(run?.id) + "</code>." : "No field note was written for this stretch (it was outside the default view when the run was made)."}</p>`}
+    ${spotsHtml(r)}
+    ${waterHtml(r)}
     <h4>Why it scored this way</h4>
     ${Object.entries(e.score.components_0_to_1).map(([k, v]) => bar(COMPONENT_LABELS[k] ?? k, v)).join("")}
     <div class="mult">Size factor ×${e.score.multipliers.pannable_size} · glacial-gravel factor ×${e.score.multipliers.glacial_gravel_penalty}</div>
     <h4>Known gold upstream (within 15 km)</h4>
     ${e.upstream_sources_within_15km.length ? `<table><tr><th>Site</th><th>Type</th><th>Upstream</th><th>Notes</th></tr>
       ${e.upstream_sources_within_15km.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.type.replace("metallic-with-gold", "metal mine (lists gold)").replace("metallic-no-gold", "metal prospect (no gold)"))}</td><td>${s.distance_km_upstream} km</td>
-        <td>${s.recorded_production ? "produced" : ""}${s.assays_on_record ? (s.recorded_production ? ", " : "") + "assays" : ""}${s.location_uncertainty_m >= 1000 ? ` <span class="muted">(±${(s.location_uncertainty_m / 1000).toFixed(1)} km)</span>` : ""}</td></tr>`).join("")}</table>`
+        <td>${s.recorded_production ? "produced" : ""}${s.assays_on_record ? (s.recorded_production ? ", " : "") + "assays" : ""}${s.location_uncertainty_m >= 1000 ? ` <span class="muted">(±${(s.location_uncertainty_m / 1000).toFixed(1)} km)</span>` : ""}</td></tr>${s.bulletin_42_1955 ? `<tr class="b42"><td colspan="4">1955: ${esc(s.bulletin_42_1955)}</td></tr>` : ""}`).join("")}</table>`
       : `<p class="muted">No documented sites within 15 km upstream.</p>`}
     ${e.mining_claims_within_15km_upstream ? (() => {
       const c = e.mining_claims_within_15km_upstream!;
@@ -240,6 +332,7 @@ function renderDetail(r: Result) {
         <p>Placer: ${c.placer_claims_active} active, ${c.placer_claims_closed} closed · Lode: ${c.lode_claims_active} active, ${c.lode_claims_closed} closed
         ${c.nearest_placer_claim_names.length ? `<br><span class="muted">Nearest placer claims: ${esc(c.nearest_placer_claim_names.join(", "))}</span>` : ""}</p>` : "";
     })() : ""}
+    ${accountsHtml(r)}
     <h4>Rock</h4>
     <p>Here: ${esc(st.bedrock_or_deposit_here.unit ?? "unknown")} <span class="muted">(${esc(st.bedrock_or_deposit_here.class ?? "")}${st.bedrock_or_deposit_here.age ? ", " + esc(st.bedrock_or_deposit_here.age) : ""})</span></p>
     <ul>${e.upstream_geology.map((g) => `<li>${esc(g.unit)} <span class="muted">${g.km_of_stream} km of stream, gold affinity ${g.gold_affinity}</span></li>`).join("")}</ul>
@@ -252,7 +345,15 @@ function renderDetail(r: Result) {
     ${e.active_claims_here.count ? `<p><b>Active claims in this quarter-section:</b> ${esc(e.active_claims_here.names ?? e.active_claims_here.count)}</p>` : ""}
     <p class="links"><a href="https://www.google.com/maps/search/?api=1&query=${r.center[1]},${r.center[0]}" target="_blank" rel="noopener">Open in Google Maps</a>
       · ${r.center[1].toFixed(5)}, ${r.center[0].toFixed(5)}</p>`;
-  el.querySelector(".close")!.addEventListener("click", () => { el.hidden = true; selected = null; renderList(); });
+  el.querySelector(".close")!.addEventListener("click", () => { el.hidden = true; selected = null; showTerrain(null); renderList(); });
+  el.querySelector<HTMLInputElement>("#tint")?.addEventListener("change", (ev) => {
+    terrainOn = (ev.target as HTMLInputElement).checked;
+    showTerrain(r);
+  });
+  el.querySelectorAll<HTMLLIElement>("li[data-spot]").forEach((li) => li.addEventListener("click", () => {
+    const s = r.terrain?.spots.find((x) => x.label === li.dataset.spot);
+    if (s) map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 16) });
+  }));
   el.scrollTop = 0;
 }
 
@@ -261,9 +362,10 @@ function select(id: string, fly: boolean) {
   if (!r) return;
   selected = id;
   renderDetail(r);
+  if (map.isStyleLoaded()) showTerrain(r);
   renderList();
   document.querySelector(`#list li[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
-  if (fly) map.flyTo({ center: r.center, zoom: Math.max(map.getZoom(), 13) });
+  if (fly) map.flyTo({ center: r.center, zoom: Math.max(map.getZoom(), 14) });
 }
 
 // --- loading ----------------------------------------------------------------------------------
@@ -282,6 +384,7 @@ async function loadRun(id: string) {
   const res = await fetch(`/${id}/results.json`);
   run = (await res.json()) as Run;
   selected = null;
+  showTerrain(null);
   $<HTMLElement>("#detail").hidden = true;
   filters.hikeMi = run.params.max_hike_mi ?? 2;
   $<HTMLInputElement>("#f-hike").value = String(filters.hikeMi);
