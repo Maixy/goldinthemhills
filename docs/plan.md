@@ -38,9 +38,9 @@ viewer/              Vite + MapLibre page reading runs/
 
 ## How a stretch is scored
 
-Every NHDPlus HR flowline in western Washington (~262k for Puget Sound alone) gets these signals. Each is kept visible in the results.
+Every NHDPlus HR flowline in western Washington (712,786 segments across the Puget Sound, coastal and lower Columbia units) gets these signals. Each is kept visible in the results.
 
-1. **Gold sources upstream (36%).** WGS gold lode and placer sites, other metallic occurrences, and closed and active BLM placer/lode claims are attached to the stream network. Their weight then flows downstream, fading by e^(−distance/12 km). Sites are weighted by production and by how precisely they are located. Placers attach to the named or larger stream nearby, not the closest side channel.
+1. **Gold sources upstream (36%).** WGS gold lode and placer sites, other metallic occurrences (those listing gold count 5× more than copper-only prospects), and closed and active BLM placer/lode claims are attached to the stream network. Their weight then flows downstream, fading by e^(−distance/12 km). Sites are weighted by production and by how precisely they are located. Placers attach to the named or larger stream nearby, not the closest side channel.
 2. **Documented placer nearby (22%).** The same accumulation with a 3 km fade.
 3. **Mining district (10%).** Inside a historic district, or draining one.
 4. **Gold-hosting rock upstream (15%).** For each 1:100k map unit, gold lode sites per km² against the regional average, shrunk toward the unit's lithology class (a weights-of-evidence approach), plus nearby mapped faults.
@@ -61,16 +61,22 @@ These are multiplied by a **pannable-size** factor (mean annual flow) and a **gl
 
 ## Validation (`gold validate`)
 
-The test hides placers from the evidence, rescores, and ranks each hidden placer's stretch against pannable-size streams (order 3+, 1–6000 cfs) within 25 km.
+The test hides placers from the evidence, rescores, and ranks each hidden placer's stretch against pannable-size streams (order 3+, 1–6000 cfs) within 25 km. Lode mines stay visible, as they would to a prospector.
 
-| Run (2026-12-11, Puget Sound unit) | In top 20% of comparable nearby streams | Median percentile |
+| Run (2026-12-11, all of western WA, 82 stream placers) | In top 20% of comparable nearby streams | Median percentile |
 |---|---|---|
-| Random 30% of placers hidden, 5 seeds | 72% | 90 |
-| Whole 10 km cells hidden (`--strict`), 5 seeds | 81% | 92 |
+| Random 30% of placers hidden, 5 seeds | **74%** (bar 70%) | 92 |
+| Whole 10 km cells hidden (`--strict`), 5 seeds | **54%** | 86 |
 
-Glacial lowland reaches make up under 1% of the top 1%. The worst misses are the Skagit River lowland placer (big glacial river, fine gold, ranked low by design) and two poorly located Snohomish placers.
+- The strict test hides whole clusters, so one cell can take ten Gold Bar–area placers at once, and the result swings a lot by seed (it was 81% on the Puget Sound unit alone). Its misses are mostly placers on the big Skykomish mainstem, which the scorer ranks below the Index-area tributaries upstream. For hand panning that is arguably right, so I haven't tuned against it with so few placers. Changing the upstream fade distance (8–30 km) moves it only ±2 points.
+- 14 **ocean-beach placers** (Olympic coast, Ocean Shores, Long Beach) are a different deposit: wave-sorted beach sand, not stream gold. They are left out of the evidence and the test. A beach layer could be added separately; most of the Olympic coast is national park anyway.
+- Glacial lowland reaches make up under 1% of the top 1% of reaches.
 
-Caveat: lode mines stay visible during validation, which is realistic (a prospector would know them), but it means the test measures "can it find placers from their sources", not "can it find gold with no history at all".
+## Field notes and second opinion
+
+Prompt v2 (default) explains that the score is a rank and that missing production records are normal for Washington placers. With v1, Haiku called every score "weaker" (50 of 50). With v2 the split on the Sultan run is 17 agree, 5 weaker, 3 stronger, and on Battle Ground 14 / 10 / 1. The dissents point at real things: copper-only sources, scores carried by claims, a producing placer on the stretch itself. `gold renote <runId> --prompt-set vN` rewrites a run's notes without re-ranking.
+
+A run uses 25 `claude -p` calls on Haiku (about 3 minutes; about $0.06 API-equivalent, billed to the plan).
 
 ## Phases
 

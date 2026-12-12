@@ -4,6 +4,7 @@
   gold build [--only STEP ...]               clean and score into data/build/
   gold run --zip 98294 --miles 60            rank, write field notes, publish a run
   gold resume <runId>                        continue a paused run (usage limit, Ctrl-C)
+  gold renote <runId> [--prompt-set v2] [--model ...]   rewrite a run's field notes, same ranking
   gold publish <runId>                       re-publish a run's results.json
   gold list                                  list published runs
   gold show <runId>                          print a run's ranked list
@@ -38,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--miles", type=float, default=60)
     r.add_argument("--provider", default="claude-code", choices=["claude-code", "fake"])
     r.add_argument("--model", default=None, help="default claude-haiku-5-5")
-    r.add_argument("--prompt-set", default="v1")
+    r.add_argument("--prompt-set", default="v2")
     r.add_argument("--top", type=int, default=15)
     r.add_argument("--also", type=int, default=10)
     r.add_argument("--more", type=int, default=40, help="extra ranked stretches outside the default filters")
@@ -49,6 +50,11 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("resume", "publish", "show"):
         s = sub.add_parser(name)
         s.add_argument("run_id")
+    rn = sub.add_parser("renote", help="rewrite field notes for an existing run (ranking unchanged)")
+    rn.add_argument("run_id")
+    rn.add_argument("--prompt-set", default=None)
+    rn.add_argument("--model", default=None)
+    rn.add_argument("--provider", default=None, choices=["claude-code", "fake"])
     sub.add_parser("list")
     v = sub.add_parser("validate")
     v.add_argument("--holdout", type=float, default=0.3)
@@ -76,6 +82,19 @@ def main(argv: list[str] | None = None) -> int:
         from gold.engine import run as R
         state = R.resume(a.run_id)
         return 2 if state["status"] == "paused" else 0
+    elif a.cmd == "renote":
+        from gold.engine import run as R
+        st = R.load_state(a.run_id)
+        for k in ("prompt_set", "model", "provider"):
+            if getattr(a, k):
+                st["params"][k] = getattr(a, k)
+        for r in st["results"]:
+            if r["tier"] in ("main", "also"):
+                r["note"], r["note_status"] = None, "pending"
+        st["status"] = "ranked"
+        st = R.write_notes(st)
+        R.publish(st)
+        return 2 if st["status"] == "paused" else 0
     elif a.cmd == "publish":
         from gold.engine import run as R
         R.publish(R.load_state(a.run_id))

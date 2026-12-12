@@ -162,10 +162,12 @@ class _Sections:
         self.dn_idx = pd.Series(np.arange(len(f)), index=f.hydroseq.to_numpy()).reindex(
             f.dn_hydroseq.to_numpy()).fillna(-1).astype(int).to_numpy()
         self._mouth: dict[str, float] = {}
+        self._segments: dict = {}
+        self._by_name = pd.Series(np.arange(len(f))).groupby(names).apply(list).to_dict()
 
     def mouth(self, stream: str) -> float | None:
         if stream not in self._mouth:
-            idx = np.flatnonzero(self.names == stream)
+            idx = np.array(self._by_name.get(stream, []), dtype=int)
             if len(idx) == 0 or self.path is None:
                 return None
             lp = self.f.level_path.to_numpy()[idx]
@@ -188,7 +190,8 @@ class _Sections:
                 return km
         trib = _norm(re.sub(r"^(the )?confluence (with|of) ", "", t))
         if re.search(r"\b(creek|river|fork|slough)\b", trib):
-            hits = np.flatnonzero((self.names == trib) & (self.dn_name == stream))
+            cand = np.array(self._by_name.get(trib, []), dtype=int)
+            hits = cand[self.dn_name[cand] == stream] if len(cand) else cand
             if len(hits):
                 d = self.dn_idx[hits[0]]
                 mouth = self.mouth(stream)
@@ -196,19 +199,19 @@ class _Sections:
                     return float(self.path[d] + self.length[d] - mouth)
         return None
 
-    def resolve(self, i: int, rows: list[int]) -> list[int] | None:
-        stream = self.names[i]
-        mouth = self.mouth(stream)
-        if mouth is None:
-            return None
-        pos = float(self.path[i] + self.length[i] / 2 - mouth)
+    def segments(self, stream: str, rows: tuple[int, ...]) -> dict[int, tuple[float, float] | None]:
+        """Each row's (from_km, to_km) above the mouth, or None where a landmark can't be placed.
+        Cached per stream and row set: computing landmarks scans the whole network."""
+        key = (stream, rows)
+        if key in self._segments:
+            return self._segments[key]
         quals = {r: self.rules.at[r, "qualifier"].lower().strip() for r in rows}
         pinned = {}
         for q in quals.values():
             for m in re.finditer(r"([a-z .'’-]+?) at (?:river|stream) mile ([\d.]+)", q):
                 head = re.sub(r"^(mouth to|upstream of|the)\s+", "", m.group(1).strip())
                 pinned[head] = float(m.group(2)) * 1.609344
-        inside = []
+        out: dict[int, tuple[float, float] | None] = {}
         for r, q in quals.items():
             seg = None
             for pat, a, b in self.SEG:
@@ -216,10 +219,21 @@ class _Sections:
                 if m:
                     lo = 0.0 if a == "mouth" else self.landmark(m["a"], stream, pinned)
                     hi = float("inf") if b is None else self.landmark(m["b"], stream, pinned)
-                    seg = (lo, hi)
+                    if lo is not None and hi is not None:
+                        seg = (lo, hi)
                     break
-            if seg and seg[0] is not None and seg[1] is not None and seg[0] <= pos <= seg[1]:
-                inside.append(r)
+            out[r] = seg
+        self._segments[key] = out
+        return out
+
+    def resolve(self, i: int, rows: list[int]) -> list[int] | None:
+        stream = self.names[i]
+        mouth = self.mouth(stream)
+        if mouth is None:
+            return None
+        pos = float(self.path[i] + self.length[i] / 2 - mouth)
+        segs = self.segments(stream, tuple(rows))
+        inside = [r for r, seg in segs.items() if seg is not None and seg[0] <= pos <= seg[1]]
         return inside if len(inside) == 1 else None
 
 
@@ -297,12 +311,10 @@ def work_windows(f: pd.DataFrame) -> pd.DataFrame:
         governing[i], source[i], gov_stream[i] = ([g] if g is not None else None), "county-general", ""
 
     status, text, start, end, lines = [], [], [], [], []
-    for i in range(n):
-        g = governing[i]
-        if not g:
-            status.append("unknown"); text.append("County not in pamphlet table"); start.append(""); end.append(""); lines.append("")
-            continue
-        rows = rules.loc[g]
+    memo: dict[tuple[int, ...], tuple[str, str, str, str, str]] = {}
+
+    def describe(g: tuple[int, ...]) -> tuple[str, str, str, str, str]:
+        rows = rules.loc[list(g)]
         sts = set(rows.status)
         if sts == {"open-window"} and rows[["start", "end"]].drop_duplicates().shape[0] == 1:
             st = "open-window"
@@ -312,12 +324,22 @@ def work_windows(f: pd.DataFrame) -> pd.DataFrame:
             st = "unknown"
         else:
             st = "varies"
-        status.append(st)
-        text.append(" | ".join(_row_text(r) for _, r in rows.iterrows()))
         ow = rows[rows.status == "open-window"]
-        start.append(ow.start.iloc[0] if st == "open-window" else "")
-        end.append(ow.end.iloc[0] if st == "open-window" else "")
-        lines.append(",".join(str(x) for x in rows.line))
+        return (st, " | ".join(_row_text(r) for _, r in rows.iterrows()),
+                ow.start.iloc[0] if st == "open-window" else "",
+                ow.end.iloc[0] if st == "open-window" else "",
+                ",".join(str(x) for x in rows.line))
+
+    for i in range(n):
+        g = governing[i]
+        if not g:
+            d = ("unknown", "County not in pamphlet table", "", "", "")
+        else:
+            key = tuple(g)
+            if key not in memo:
+                memo[key] = describe(key)
+            d = memo[key]
+        status.append(d[0]); text.append(d[1]); start.append(d[2]); end.append(d[3]); lines.append(d[4])
     return pd.DataFrame({
         "rule_status": status,
         "rule_source": source,

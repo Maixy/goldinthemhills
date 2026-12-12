@@ -230,9 +230,16 @@ function renderDetail(r: Result) {
     <div class="mult">Size factor ×${e.score.multipliers.pannable_size} · glacial-gravel factor ×${e.score.multipliers.glacial_gravel_penalty}</div>
     <h4>Known gold upstream (within 15 km)</h4>
     ${e.upstream_sources_within_15km.length ? `<table><tr><th>Site</th><th>Type</th><th>Upstream</th><th>Notes</th></tr>
-      ${e.upstream_sources_within_15km.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.type)}</td><td>${s.distance_km_upstream} km</td>
+      ${e.upstream_sources_within_15km.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.type.replace("metallic-with-gold", "metal mine (lists gold)").replace("metallic-no-gold", "metal prospect (no gold)"))}</td><td>${s.distance_km_upstream} km</td>
         <td>${s.recorded_production ? "produced" : ""}${s.assays_on_record ? (s.recorded_production ? ", " : "") + "assays" : ""}${s.location_uncertainty_m >= 1000 ? ` <span class="muted">(±${(s.location_uncertainty_m / 1000).toFixed(1)} km)</span>` : ""}</td></tr>`).join("")}</table>`
       : `<p class="muted">No documented sites within 15 km upstream.</p>`}
+    ${e.mining_claims_within_15km_upstream ? (() => {
+      const c = e.mining_claims_within_15km_upstream!;
+      const total = c.placer_claims_closed + c.placer_claims_active + c.lode_claims_closed + c.lode_claims_active;
+      return total ? `<h4>Mining claims upstream (within 15 km)</h4>
+        <p>Placer: ${c.placer_claims_active} active, ${c.placer_claims_closed} closed · Lode: ${c.lode_claims_active} active, ${c.lode_claims_closed} closed
+        ${c.nearest_placer_claim_names.length ? `<br><span class="muted">Nearest placer claims: ${esc(c.nearest_placer_claim_names.join(", "))}</span>` : ""}</p>` : "";
+    })() : ""}
     <h4>Rock</h4>
     <p>Here: ${esc(st.bedrock_or_deposit_here.unit ?? "unknown")} <span class="muted">(${esc(st.bedrock_or_deposit_here.class ?? "")}${st.bedrock_or_deposit_here.age ? ", " + esc(st.bedrock_or_deposit_here.age) : ""})</span></p>
     <ul>${e.upstream_geology.map((g) => `<li>${esc(g.unit)} <span class="muted">${g.km_of_stream} km of stream, gold affinity ${g.gold_affinity}</span></li>`).join("")}</ul>

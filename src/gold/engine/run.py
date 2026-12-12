@@ -33,7 +33,7 @@ from gold.score.score import weights_dict
 MI_TO_KM = 1.609344
 CACHE = RUNS / "_cache"
 DEFAULT_MODEL = "claude-haiku-5-5"
-DEFAULT_PROMPT_SET = "v1"
+DEFAULT_PROMPT_SET = "v2"
 UPSTREAM_SEARCH_KM = 15.0
 
 
@@ -198,10 +198,14 @@ def _unnamed(i: int, reaches: pd.DataFrame, graph: Graph) -> str:
 def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: pd.DataFrame,
               percentile: float) -> dict:
     up = graph.upstream(i, UPSTREAM_SEARCH_KM)
-    s = snaps[snaps.reach.isin(up.keys())].copy()
-    s["distance_km"] = s.reach.map(up).round(1)
-    kind_rank = s.kind.astype(object).map({"placer": 0, "lode": 1, "metallic": 2}).astype(float)
-    s["rank"] = kind_rank * 100 + s.distance_km.astype(float) - s.has_production.astype(float) * 5
+    near = snaps[snaps.reach.isin(up.keys())].copy()
+    near["distance_km"] = near.reach.map(up).astype(float).round(1)
+    is_claim = near.kind.astype(str).str.contains("claim")
+    claims_up = near[is_claim]
+    s = near[~is_claim].copy()
+    kind_rank = s.kind.astype(object).map(
+        {"placer": 0, "lode": 1, "metallic-with-gold": 2, "metallic-no-gold": 3}).fillna(3).astype(float)
+    s["rank"] = kind_rank * 100 + s.distance_km - s.has_production.astype(float) * 5
     s = s.sort_values("rank").head(10)
     sources = [
         {
@@ -213,6 +217,16 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
         }
         for _, x in s.iterrows()
     ]
+    claim_counts = claims_up.kind.astype(str).value_counts().to_dict()
+    claim_summary = {
+        "placer_claims_closed": int(claim_counts.get("placer-claim-closed", 0)),
+        "placer_claims_active": int(claim_counts.get("placer-claim-active", 0)),
+        "lode_claims_closed": int(claim_counts.get("lode-claim-closed", 0)),
+        "lode_claims_active": int(claim_counts.get("lode-claim-active", 0)),
+        "nearest_placer_claim_names": sorted(
+            set(claims_up[claims_up.kind.astype(str).str.startswith("placer")].sort_values("distance_km").name.head(8))
+            - {""})[:5],
+    }
     u = reaches.loc[list(up.keys()), ["unit_name", "lith_class", "unit_age", "unit_affinity", "length_km"]]
     u = u[u.unit_name != ""]
     geo = (u.groupby(["unit_name", "lith_class", "unit_age"])
@@ -248,6 +262,11 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
             "multipliers": {"pannable_size": _num(r.m_pannable), "glacial_gravel_penalty": _num(r.m_glacial)},
         },
         "upstream_sources_within_15km": sources,
+        "mining_claims_within_15km_upstream": claim_summary,
+        "gold_sources_upstream_breakdown": {
+            "note": "weighted evidence flowing down the network, fading with distance (beyond 15 km included)",
+            "lode_mines": _num(r.lode_up), "placers": _num(r.placer_up),
+            "other_metal_occurrences": _num(r.metal_up), "mining_claims": _num(r.claims_up)},
         "upstream_geology": [
             {"unit": g.unit_name, "class": g.lith_class, "age": g.unit_age, "km_of_stream": round(g.km, 1),
              "gold_affinity": round(float(g.affinity), 2)} for g in geo.itertuples()],

@@ -157,6 +157,8 @@ def compute_features(exclude_site_ids: set[str] | None = None, verbose: bool = T
     # Mineral occurrences --------------------------------------------------------------------
     gold = load("gold_sites")
     gold = gold[~gold.site_id.isin(exclude)]
+    # Beach placers are wave-sorted coastal sand, not evidence for the stream they sit beside.
+    gold = gold[~gold.is_beach]
     placer = gold[gold.is_placer]
     lode = gold[~gold.is_placer]
     metallic = load("metallic_sites")
@@ -167,15 +169,27 @@ def compute_features(exclude_site_ids: set[str] | None = None, verbose: bool = T
     metal_idx = snap(metallic, streams, metallic.uncertainty_m.clip(lower=P.snap_lode_min_m))
     w_lode = lode.trust * np.where(lode.has_production, 1.5, 1.0) * np.where(lode.has_gold, 1.0, 0.5)
     w_placer = placer.trust * np.where(placer.has_production, 2.0, 1.0)
-    w_metal = metallic.trust * 0.3
+    # Other metallic occurrences: those listing gold count more; copper, iron, tungsten and the
+    # like are only weak pathfinders (southwest WA has many copper prospects with no gold).
+    metal_has_gold = (metallic.commodities.str.contains(r"\bAu\b|gold", case=False)
+                      | metallic.primary_commodity.str.contains(r"\bAu\b|gold", case=False))
+    w_metal = metallic.trust * np.where(metal_has_gold, 0.5, 0.1)
 
     # Claims: closed and active placer claims are evidence that people found gold there.
     claims = []
+    claim_snaps = []
     for name, w_placer_claim, w_lode_claim in [("claims_closed", 0.5, 0.15), ("claims_active", 0.5, 0.15)]:
         c = load(name)
-        c = gpd.GeoDataFrame(c[["is_placer"]], geometry=c.geometry.representative_point(), crs=CRS_METRIC)
+        c = gpd.GeoDataFrame(c[["is_placer", "CSE_NAME"]], geometry=c.geometry.representative_point(), crs=CRS_METRIC)
         idx = snap(c, streams, pd.Series(800.0, index=c.index))
         claims.append(_bincount(idx, pd.Series(np.where(c.is_placer, w_placer_claim, w_lode_claim), index=c.index), n))
+        status = name.split("_")[1]
+        claim_snaps.append(pd.DataFrame({
+            "site_id": "", "name": c.CSE_NAME.fillna("").astype(str),
+            "kind": np.where(c.is_placer, f"placer-claim-{status}", f"lode-claim-{status}"),
+            "district": "", "commodities": "", "has_production": False, "has_assays": False,
+            "accuracy_note": "quarter-section", "uncertainty_m": 400, "location_description": "", "comments": "",
+            "reach": idx.reindex(c.index).fillna(-1).astype(int)}))
     local_claims = claims[0] + claims[1]
 
     local = np.column_stack([
@@ -269,7 +283,9 @@ def compute_features(exclude_site_ids: set[str] | None = None, verbose: bool = T
             "uncertainty_m": sites.uncertainty_m, "location_description": sites.location_description.str.slice(0, 300),
             "comments": sites.comments.str.slice(0, 300), "reach": idx.reindex(sites.index).fillna(-1).astype(int),
         })
+        if kind == "metallic":
+            s["kind"] = np.where(metal_has_gold.reindex(sites.index), "metallic-with-gold", "metallic-no-gold")
         snaps.append(s)
-    snaps = pd.concat(snaps, ignore_index=True)
+    snaps = pd.concat(snaps + claim_snaps, ignore_index=True)
     snaps = snaps[snaps.reach >= 0].reset_index(drop=True)
     return out, snaps

@@ -24,7 +24,9 @@ from gold.score.score import score
 
 def validate(holdout: float = 0.3, seeds: int = 3, strict: bool = False) -> dict:
     gold = load("gold_sites")
-    placers = gold[gold.is_placer]
+    beach = gold[gold.is_placer & gold.is_beach]
+    placers = gold[gold.is_placer & ~gold.is_beach]
+    print(f"{len(beach)} ocean-beach placers left out (a different deposit type; not stream gold)")
     streams = load("streams")
     # Where each placer sits on the network, from the full stream set.
     p_idx = snap_placer(placers, streams, placers.uncertainty_m.clip(lower=300))

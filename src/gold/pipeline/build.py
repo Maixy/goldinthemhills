@@ -77,6 +77,8 @@ ACCURACY_M = {
 ACCURACY_TRUST = {30: 1.0, 150: 1.0, 250: 0.95, 500: 0.9, 1000: 0.8, 1500: 0.65, 5000: 0.3}
 
 PLACER_RE = re.compile(r"\bplacer|\bgravels?\b|\bbars?\b|black sand", re.I)
+# Ocean-beach placers: wave-concentrated fine gold in beach sand, not stream gold.
+BEACH_RE = re.compile(r"\bbeach|high-tide|ocean|\bspit\b|mouth of (the )?columbia|island at mouth|\btide\b", re.I)
 
 
 def _occurrences(raw: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -104,6 +106,7 @@ def _occurrences(raw: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
             "uncertainty_m": acc,
             "trust": acc.map(ACCURACY_TRUST).fillna(0.65),
             "is_placer": text.str.contains(PLACER_RE),
+            "is_beach": text.str.contains(BEACH_RE) & text.str.contains(PLACER_RE),
             "has_production": df["PRODUCTION"].str.lower().isin(["yes", "y", "true"]) | df["PRODUCTION"].str.match(r"^\d"),
             "has_assays": df["ASSAYS"].str.len() > 0,
         },
@@ -115,6 +118,11 @@ def _occurrences(raw: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 
 def build_occurrences() -> None:
     gold = _clip(_occurrences(_geojson(RAW / "dnr" / "gold_sites.geojson")))
+    # Placers within ~1 km of the outer-coast shoreline are beach placers too, even when the
+    # record doesn't say "beach" (Yellow Banks, Point Brown, Moclips River ...).
+    coast = load("region").boundary.iloc[0]
+    lon = gold.to_crs(CRS_LATLON).geometry.x
+    gold["is_beach"] = gold.is_beach | (gold.is_placer & (lon < -123.6) & (gold.geometry.distance(coast) < 1000))
     gold["has_gold"] = gold.commodities.str.contains(r"\bAu\b|gold", case=False) | gold.primary_commodity.str.contains(
         r"\bAu\b|gold", case=False)
     _save(gold, "gold_sites")

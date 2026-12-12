@@ -23,7 +23,7 @@ export type FieldNote = {
 
 export type Source = {
   name: string;
-  type: "placer" | "lode" | "metallic";
+  type: string; // placer | lode | metallic-with-gold | metallic-no-gold
   distance_km_upstream: number;
   recorded_production: boolean;
   assays_on_record: boolean;
@@ -57,6 +57,14 @@ export type Evidence = {
     multipliers: Record<string, number>;
   };
   upstream_sources_within_15km: Source[];
+  mining_claims_within_15km_upstream?: {
+    placer_claims_closed: number;
+    placer_claims_active: number;
+    lode_claims_closed: number;
+    lode_claims_active: number;
+    nearest_placer_claim_names: string[];
+  };
+  gold_sources_upstream_breakdown?: Record<string, number | string>;
   upstream_geology: { unit: string; class: string; age: string; km_of_stream: number; gold_affinity: number }[];
   land: {
     status: string;
