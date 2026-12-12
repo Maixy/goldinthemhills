@@ -73,3 +73,4 @@ th, td { text-align: left; padding: 3px 6px 3px 0; border-bottom: 1px solid var(
 th { color: var(--muted); font-weight: 500; }
 .links { font-size: 12.5px; }
 code { background: #eee6d3; padding: 0 4px; border-radius: 3px; }
+.verdict { margin-top: 6px; padding: 5px 8px; background: #f1e7c9; border-radius: 4px; font-size: 12.5px; }

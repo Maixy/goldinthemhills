@@ -26,5 +26,5 @@ WA_STATE_FIPS = "53"
 
 # NHDPlus HR 4-digit hydrologic units that drain western Washington.
 # 1711 Puget Sound; 1710 Washington/Oregon coast; 1708 Lower Columbia.
-# 1710 and 1708 are added once the pipeline is proven on 1711.
-NHD_HU4 = ["1711"]
+
+NHD_HU4 = ["1711", "1710", "1708"]

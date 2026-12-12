@@ -58,7 +58,13 @@ export type Evidence = {
   };
   upstream_sources_within_15km: Source[];
   upstream_geology: { unit: string; class: string; age: string; km_of_stream: number; gold_affinity: number }[];
-  land: { status: string; note: string; units: string | null };
+  land: {
+    status: string;
+    note: string;
+    units: string | null;
+    large_river_bed_may_be_state_aquatic_land?: boolean;
+    aquatic_land_note?: string | null;
+  };
   active_claims_here: { count: number; placer: boolean; names: string | null };
   gold_and_fish: {
     status: string;

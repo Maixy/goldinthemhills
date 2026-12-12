@@ -251,7 +251,11 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
         "upstream_geology": [
             {"unit": g.unit_name, "class": g.lith_class, "age": g.unit_age, "km_of_stream": round(g.km, 1),
              "gold_affinity": round(float(g.affinity), 2)} for g in geo.itertuples()],
-        "land": {"status": r.land_status, "note": r.land_note, "units": r.land_units or None},
+        "land": {"status": r.land_status, "note": r.land_note, "units": r.land_units or None,
+                 "large_river_bed_may_be_state_aquatic_land": bool(r.aquatic_lands_possible),
+                 "aquatic_land_note": ("Beds of navigable rivers are state-owned aquatic lands; WA DNR says panning "
+                                       "there needs a use authorization from its Aquatic Resources Division.")
+                 if r.aquatic_lands_possible else None},
         "active_claims_here": {"count": int(r.claims_active_n), "placer": bool(r.claims_active_placer),
                                "names": r.claims_active_names or None},
         "gold_and_fish": {"status": r.rule_status, "rule": r.rule_text, "how_matched": r.rule_source,

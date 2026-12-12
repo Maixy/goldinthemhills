@@ -169,7 +169,9 @@ function chips(r: Result): string {
   const [landLabel, landCls] = LAND[r.evidence.land.status] ?? [r.evidence.land.status, "unknown"];
   const claims = r.evidence.active_claims_here;
   return `<span class="chip ${landCls}">${esc(landLabel)}</span><span class="chip ${s.cls}">${esc(s.label)}</span>` +
-    (claims.count ? `<span class="chip closed">Active claim nearby</span>` : "");
+    (claims.count ? `<span class="chip closed">Active claim nearby</span>` : "") +
+    (r.evidence.land.large_river_bed_may_be_state_aquatic_land
+      ? `<span class="chip varies" title="${esc(r.evidence.land.aquatic_land_note)}">Big river: DNR aquatic-land permit?</span>` : "");
 }
 
 function renderList() {
@@ -238,6 +240,7 @@ function renderDetail(r: Result) {
     <p>${st.mean_annual_flow_cfs ?? "?"} cfs average flow · gradient ${st.gradient_pct ?? "?"}% (above: ${st.gradient_upstream_pct ?? "?"}%) · elevation ${st.elevation_m ?? "?"} m${st.mining_district ? ` · ${esc(st.mining_district)} district` : ""}${st.tributaries_joining_at_top ? " · tributary joins at top" : ""}</p>
     <h4>Rules and land</h4>
     <p>${esc(e.land.note)}${e.land.units ? ` <span class="muted">(${esc(e.land.units)})</span>` : ""}</p>
+    ${e.land.aquatic_land_note ? `<p>${esc(e.land.aquatic_land_note)}</p>` : ""}
     <p><b>Gold and Fish:</b> ${esc(e.gold_and_fish.rule)} <span class="muted">(matched as: ${esc(e.gold_and_fish.how_matched)})</span></p>
     ${e.active_claims_here.count ? `<p><b>Active claims in this quarter-section:</b> ${esc(e.active_claims_here.names ?? e.active_claims_here.count)}</p>` : ""}
     <p class="links"><a href="https://www.google.com/maps/search/?api=1&query=${r.center[1]},${r.center[0]}" target="_blank" rel="noopener">Open in Google Maps</a>
@@ -258,6 +261,16 @@ function select(id: string, fly: boolean) {
 
 // --- loading ----------------------------------------------------------------------------------
 
+// Plain-language read of how good this search area is compared with western WA as a whole.
+function verdictLine(r: Run): string {
+  const best = r.counts.score_max_in_radius ?? 0;
+  const p90 = r.counts.score_p90_western_wa ?? 0;
+  if (best >= 75) return `Strong area: the best stretch here scores ${best}, among the top gold streams in western Washington.`;
+  if (best >= 50) return `Moderate area: the best stretch scores ${best}. Worth a trip, but the region's best streams score higher.`;
+  if (best >= p90) return `Weak area: the best stretch scores ${best}. Expect little more than fine "flour" gold; a longer drive may pay off.`;
+  return `Very little here: nothing scores above ${best}. Consider a larger radius.`;
+}
+
 async function loadRun(id: string) {
   const res = await fetch(`/${id}/results.json`);
   run = (await res.json()) as Run;
@@ -270,7 +283,8 @@ async function loadRun(id: string) {
   $<HTMLElement>("#run-meta").innerHTML = `
     ZIP <b>${esc(run.params.zip)}</b>, ${run.params.miles} mi · ${new Date(run.created).toLocaleDateString()}<br>
     <span class="muted">${c.reaches_in_radius?.toLocaleString()} stream segments checked · ${c.closed_land_excluded?.toLocaleString()} on closed land excluded ·
-    notes by ${esc(run.params.model)} · engine ${esc(run.engine_version)}</span>`;
+    notes by ${esc(run.params.model)} · engine ${esc(run.engine_version)}</span>
+    <div class="verdict">${verdictLine(run)}</div>`;
   const bounds = new maplibregl.LngLatBounds();
   run.results.forEach((r) => bounds.extend(r.center));
   bounds.extend([run.origin.lon, run.origin.lat]);

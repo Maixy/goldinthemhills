@@ -59,16 +59,12 @@ class Network:
         `local` is (n,) or (n, k). Returns the same shape.
         """
         acc = np.array(local, dtype=float, copy=True)
-        two_d = acc.ndim == 2
         keep = np.exp(-self.length_km / decay_km)
         dn = self.dn
         for i in self.upstream_first:
             d = dn[i]
             if d >= 0:
-                if two_d:
-                    acc[d] += acc[i] * keep[i]
-                else:
-                    acc[d] += acc[i] * keep[i]
+                acc[d] += acc[i] * keep[i]
         return acc
 
 
@@ -231,6 +227,7 @@ def compute_features(exclude_site_ids: set[str] | None = None, verbose: bool = T
             "dn_hydroseq": streams.DnHydroSeq.to_numpy(),
             "order": streams.StreamOrde.to_numpy(),
             "length_km": net.length_km,
+            "path_km": streams.PathLength.to_numpy(),  # km from this reach's downstream end to the network outlet
             "drainage_km2": streams.TotDASqKm.to_numpy(),
             "flow_cfs": streams.QEMA.to_numpy(),
             "velocity_fps": streams.VEMA.to_numpy(),

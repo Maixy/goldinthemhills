@@ -198,7 +198,7 @@ def build_streams() -> None:
                                     columns=["NHDPlusID", "GNIS_Name", "LengthKM", "FType", "FCode"])
         fl = fl[fl.FType.isin(STREAM_FTYPES)]
         vaa = pyogrio.read_dataframe(gdb, layer="NHDPlusFlowlineVAA", read_geometry=False, columns=[
-            "NHDPlusID", "StreamOrde", "HydroSeq", "UpHydroSeq", "DnHydroSeq", "LevelPathI", "TerminalPa",
+            "NHDPlusID", "StreamOrde", "HydroSeq", "UpHydroSeq", "DnHydroSeq", "LevelPathI", "TerminalPa", "PathLength",
             "Divergence", "TotDASqKm", "MaxElevSmo", "MinElevSmo", "Slope", "StartFlag"])
         erom = pyogrio.read_dataframe(gdb, layer="NHDPlusEROMMA", read_geometry=False,
                                       columns=["NHDPlusID", "QEMA", "VEMA"])

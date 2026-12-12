@@ -22,12 +22,13 @@ from gold.score.features import Network
 # refuges and military land; casual hand panning is generally allowed on national forest and
 # BLM land (including wilderness, without motorized or mechanized equipment).
 CLOSED_MANAGERS = {"NPS": "National Park Service land: prospecting prohibited",
+                   # dnr.wa.gov rockhounding guidance: "Gold panning is not allowed on State Trust lands."
+                   "SDNR": "WA DNR State Trust land: gold panning not allowed",
                    "FWS": "National Wildlife Refuge: prospecting prohibited",
                    "DOD": "Military land: no public access"}
 OPEN_MANAGERS = {"USFS": "National Forest: casual hand panning generally allowed",
                  "BLM": "BLM land: casual hand panning generally allowed"}
 CHECK_MANAGERS = {
-    "SDNR": "WA DNR trust land: confirm whether recreational panning is allowed",
     "SFW": "WDFW land: confirm area rules",
     "SPR": "State park: panning usually needs park permission",
     "SDOL": "State land: confirm rules",
@@ -131,6 +132,97 @@ def _row_text(row) -> str:
     return f"{row['name']}{q}: {row.window}"
 
 
+class _Sections:
+    """Place a reach within a listed water's sections ("Mouth to Boulder Creek", "Upstream of
+    river mile 9.4") using distance upstream from the water's mouth.
+
+    Landmarks it can locate: the mouth, river/stream miles, "N feet upstream", tributary
+    junctions (a reach with the landmark's name flowing into this water), and landmarks that
+    another row of the same water pins to a river mile ("Diversion Dam at river mile 9.4").
+    Falls, dams, bridges and highways without a river mile stay unresolved, and the reach
+    keeps every section's window ("varies").
+    """
+
+    SEG = [
+        (re.compile(r"^mouth to (?P<b>.+)$"), "mouth", "b"),
+        (re.compile(r"^upstream of (?P<a>.+?)(?: and tributaries)?$"), "a", None),
+        (re.compile(r"^(?P<a>.+?) to (?:the )?headwaters$"), "a", None),
+        (re.compile(r"^(?P<a>.+?) to (?P<b>.+)$"), "a", "b"),
+    ]
+
+    def __init__(self, f: pd.DataFrame, names: np.ndarray, rules: pd.DataFrame):
+        self.f = f
+        self.names = names
+        self.path = f.path_km.to_numpy() if "path_km" in f else None
+        self.length = f.length_km.to_numpy()
+        self.rules = rules
+        self.dn_name = pd.Series(names).reindex(
+            pd.Series(np.arange(len(f)), index=f.hydroseq.to_numpy())
+            .reindex(f.dn_hydroseq.to_numpy()).fillna(-1).astype(int).to_numpy()).to_numpy()
+        self.dn_idx = pd.Series(np.arange(len(f)), index=f.hydroseq.to_numpy()).reindex(
+            f.dn_hydroseq.to_numpy()).fillna(-1).astype(int).to_numpy()
+        self._mouth: dict[str, float] = {}
+
+    def mouth(self, stream: str) -> float | None:
+        if stream not in self._mouth:
+            idx = np.flatnonzero(self.names == stream)
+            if len(idx) == 0 or self.path is None:
+                return None
+            lp = self.f.level_path.to_numpy()[idx]
+            main = pd.Series(lp).value_counts().index[0]
+            self._mouth[stream] = float(self.path[idx[lp == main]].min())
+        return self._mouth[stream]
+
+    def landmark(self, text: str, stream: str, pinned: dict[str, float]) -> float | None:
+        t = text.strip().lower()
+        if t in ("mouth", "the mouth", "mouth of river", "mouth of creek"):
+            return 0.0
+        m = re.search(r"(?:river|stream) mile ([\d.]+)", t)
+        if m:
+            return float(m.group(1)) * 1.609344
+        m = re.match(r"^([\d,]+) feet upstream", t)
+        if m:
+            return float(m.group(1).replace(",", "")) * 0.0003048
+        for head, km in pinned.items():
+            if head and head in t:
+                return km
+        trib = _norm(re.sub(r"^(the )?confluence (with|of) ", "", t))
+        if re.search(r"\b(creek|river|fork|slough)\b", trib):
+            hits = np.flatnonzero((self.names == trib) & (self.dn_name == stream))
+            if len(hits):
+                d = self.dn_idx[hits[0]]
+                mouth = self.mouth(stream)
+                if d >= 0 and mouth is not None:
+                    return float(self.path[d] + self.length[d] - mouth)
+        return None
+
+    def resolve(self, i: int, rows: list[int]) -> list[int] | None:
+        stream = self.names[i]
+        mouth = self.mouth(stream)
+        if mouth is None:
+            return None
+        pos = float(self.path[i] + self.length[i] / 2 - mouth)
+        quals = {r: self.rules.at[r, "qualifier"].lower().strip() for r in rows}
+        pinned = {}
+        for q in quals.values():
+            for m in re.finditer(r"([a-z .'’-]+?) at (?:river|stream) mile ([\d.]+)", q):
+                head = re.sub(r"^(mouth to|upstream of|the)\s+", "", m.group(1).strip())
+                pinned[head] = float(m.group(2)) * 1.609344
+        inside = []
+        for r, q in quals.items():
+            seg = None
+            for pat, a, b in self.SEG:
+                m = pat.match(q)
+                if m:
+                    lo = 0.0 if a == "mouth" else self.landmark(m["a"], stream, pinned)
+                    hi = float("inf") if b is None else self.landmark(m["b"], stream, pinned)
+                    seg = (lo, hi)
+                    break
+            if seg and seg[0] is not None and seg[1] is not None and seg[0] <= pos <= seg[1]:
+                inside.append(r)
+        return inside if len(inside) == 1 else None
+
+
 def work_windows(f: pd.DataFrame) -> pd.DataFrame:
     """Which pamphlet rows govern each reach.
 
@@ -177,12 +269,19 @@ def work_windows(f: pd.DataFrame) -> pd.DataFrame:
                 return idxs
         return None
 
+    sections = _Sections(f, names, rules)
+
     governing: list[list[int] | None] = [None] * n
     source: list[str] = [""] * n  # listed | tributary | other-tributaries | county-general
     gov_stream = [""] * n  # name of the listed water a reach inherits from
     for i in net.downstream_first:
         own = own_match(i)
         if own:
+            if len(own) > 1:
+                picked = sections.resolve(i, own)
+                if picked is not None:
+                    governing[i], source[i], gov_stream[i] = picked, "listed-section", names[i]
+                    continue
             governing[i], source[i], gov_stream[i] = own, "listed", names[i]
             continue
         d = net.dn[i]
@@ -192,7 +291,7 @@ def work_windows(f: pd.DataFrame) -> pd.DataFrame:
             if other is not None and names[i] != parent_stream:
                 governing[i], source[i], gov_stream[i] = [other], "other-tributaries", parent_stream
             else:
-                governing[i], source[i], gov_stream[i] = governing[d], "tributary" if source[d] == "listed" else source[d], parent_stream
+                governing[i], source[i], gov_stream[i] = governing[d], "tributary" if source[d] in ("listed", "listed-section") else source[d], parent_stream
             continue
         g = general.get(county[i])
         governing[i], source[i], gov_stream[i] = ([g] if g is not None else None), "county-general", ""
@@ -229,12 +328,19 @@ def work_windows(f: pd.DataFrame) -> pd.DataFrame:
     }, index=f.index)
 
 
+# Beds of navigable rivers are state-owned aquatic lands; DNR says panning there needs a use
+# authorization from its Aquatic Resources Division. Navigability isn't mapped here, so large
+# rivers are flagged as a proxy.
+AQUATIC_FLOW_CFS = 1000
+
+
 def legal(f: gpd.GeoDataFrame) -> pd.DataFrame:
     mids = gpd.GeoDataFrame(geometry=f.geometry.interpolate(0.5, normalized=True), crs=CRS_METRIC).reset_index(drop=True)
     land = classify_land(mids)
     claims = claims_at(mids)
     windows = work_windows(f.reset_index(drop=True))
     out = pd.concat([land, claims, windows], axis=1)
+    out["aquatic_lands_possible"] = (f.flow_cfs.fillna(0) >= AQUATIC_FLOW_CFS).to_numpy()
     out.index = f.index
     return out
 
