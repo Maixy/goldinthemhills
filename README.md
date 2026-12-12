@@ -1,10 +1,51 @@
 # Gold in them Hills
 
-A personal tool for finding promising gold-panning spots. Give it a ZIP code and a distance, and it ranks nearby stream reaches using historic mines, geology, stream chemistry and stream shape, then checks whether you're allowed to pan there.
+A personal tool for finding promising gold-panning spots in western Washington. Give it a ZIP code and a distance. It ranks nearby stretches of stream using historic mines and placers, geology, stream shape and old mining claims. It checks land status and the WDFW *Gold and Fish* work window, and Claude writes a short field note for each top stretch.
 
-Pilot region: western Washington.
-
-- [Plan](docs/plan.md)
+- [Plan and decisions](docs/plan.md)
 - [Data sources](docs/data-sources.md)
 
-> Recommendations are research aids, not permission. Always check the current WDFW *Gold and Fish* pamphlet, land ownership, and mining claims before you dig.
+> Recommendations are research aids, not permission. Always confirm the current WDFW *Gold and Fish* pamphlet, land ownership and mining claims before you dig.
+
+## How it fits together
+
+```
+gold fetch   →  data/raw/      public sources (USGS, WA DNR, BLM, PAD-US, WDFW, Census, OSM)
+gold build   →  data/build/    cleaned layers + reaches.parquet: every stream segment scored
+gold run     →  runs/<id>/     ranked stretches for a ZIP + radius, field notes by Claude
+viewer/      →  localhost      map and list of published runs (read-only)
+```
+
+`data/` and `runs/` are git-ignored. Runs reveal where you search, so they stay on this computer.
+
+Field notes are written by `claude -p` using your logged-in Claude account and plan, not an API key. The default model is Claude Haiku 5.5. Answers are cached in `runs/_cache/`, so re-running a search never pays twice for the same note.
+
+## Setup
+
+Needs [uv](https://docs.astral.sh/uv/), Node 20+, `pdftotext` (poppler) and Claude Code logged in.
+
+```bash
+uv sync
+uv run gold fetch          # ~2.5 GB download, once
+uv run gold build          # ~10 minutes
+cd viewer && npm install
+```
+
+## Use
+
+```bash
+uv run gold run --zip 98294 --miles 60          # rank + field notes + publish (a few minutes)
+uv run gold run --zip 98294 --miles 60 --provider fake   # offline dry run, no Claude usage
+uv run gold resume <runId>                      # continue after a usage limit or Ctrl-C
+uv run gold list                                # published runs
+uv run gold show <runId>                        # ranked list in the terminal
+uv run gold validate --strict                   # test the scorer on hidden known placers
+
+cd viewer && npm run dev                        # open http://localhost:5178
+```
+
+Run options: `--top 15 --also 10` set how many stretches get field notes in the default view (public land, within `--max-hike-mi 2`). `--more 40` adds further stretches, such as private land or longer hikes, without notes, so the viewer's filters have something to show. `--model claude-sonnet-5-5` gives richer notes.
+
+## Refreshing data
+
+Sources change: claims are filed and closed, and WDFW may publish a new pamphlet. Re-fetch a source with `uv run gold fetch --only claims_active claims_closed --force`, then run `uv run gold build`. Each run records when its data was built.

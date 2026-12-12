@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gold in them Hills</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="side">
+        <header>
+          <h1>Gold in them Hills</h1>
+          <select id="run-picker" aria-label="Run"></select>
+          <div id="run-meta"></div>
+        </header>
+        <section id="filters">
+          <label><input type="checkbox" id="f-private" /> Show private land</label>
+          <label><input type="checkbox" id="f-open" /> Open now only</label>
+          <label>Max hike <input type="range" id="f-hike" min="0.25" max="6" step="0.25" value="2" />
+            <span id="f-hike-v">2 mi</span></label>
+          <label>Sort <select id="f-sort"><option value="score">Best gold potential</option>
+            <option value="distance">Nearest</option></select></label>
+        </section>
+        <ol id="list"></ol>
+        <footer>Research aid, not permission. Confirm land ownership, mining claims and the current
+          WDFW <em>Gold and Fish</em> pamphlet before you dig.</footer>
+      </aside>
+      <main id="map-wrap">
+        <div id="map"></div>
+        <div id="basemap-toggle">
+          <button data-base="topo" class="on">Topo</button><button data-base="imagery">Satellite</button>
+        </div>
+        <article id="detail" hidden></article>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

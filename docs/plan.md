@@ -1,60 +1,105 @@
-# Gold in them Hills — plan
+# Gold in them Hills: plan
 
-A personal, local web app that ranks stream reaches within a radius of a ZIP code
-by how likely they are to hold panning-grade gold, and says whether panning is
-legal there. Pilot region: **western Washington**. Depth and accuracy come before
-area covered.
+A personal, local tool that ranks stream stretches within a radius of a ZIP code by how likely they are to hold panning-grade gold, and says whether panning is legal there. Pilot region: **western Washington**. Depth and accuracy come before area covered.
 
-## Decisions so far
-- Pilot: western Washington only.
-- Runs locally for one user. No hosting.
-- Claude API writes the plain-English explanations, using only evidence the scorer computed.
+## Decisions (settled 2026-12-11)
+
+| # | Decision |
+|---|---|
+| Region | Western Washington: the 19 counties west of the Cascade crest. |
+| Users | Just me, on my computer. No hosting. |
+| Gear | Hand tools only: pan, small non-motorized sluice, classifier. Motorized gear is out of scope. |
+| Unit | Rank stream stretches of about 0.5–1 mile, with suggested spots inside each as hints. |
+| Ranking | By gold potential. Distance is shown, with a "nearest" sort. |
+| Hike | Default limit is 2 miles straight-line from the nearest road (labelled approximate). The viewer has a slider. |
+| Private land | Hidden by default, with a toggle that shows it as "ask permission". |
+| Claims | Kept, flagged "active claim nearby". |
+| Seasons | Everything shown with open/closed status computed from today's date, plus an "open now" filter. |
+| Unknown rules | Shown with a warning, never silently hidden. |
+| Results | 15 main + 10 "also worth a look" get field notes. Up to 40 more (private, long hike) are included without notes. |
+| Notes | 3–5 beginner "where to dig" bullets, cautions, and Claude's second opinion on the score. |
+| Claude | **Writer + second opinion.** Claude never changes the ranking. Notes come from `claude -p` on the account plan (no API key), model **Haiku 5.5**, following the engi pattern in mikespace. |
+| Architecture | Python pipeline, scorer and run engine. The TypeScript viewer only shows pre-generated runs. |
+| Privacy | The repo is public: code, prompts and docs only. `data/` and `runs/` are git-ignored. |
+| Limits | Notes are cached by input hash. A usage limit pauses the run, `gold resume` continues it, and `--provider fake` runs offline. |
+| Map | USGS topo by default, USGS imagery toggle. |
+| Bar for v1 | Hidden known placers rank in the top 20% of comparable nearby streams at least 70% of the time, and glacial lowland rivers don't crowd the top. |
 
 ## Architecture
 
 ```
-data/raw/        downloaded source files (git-ignored)
-pipeline/        Python scripts: download → clean → clip to western WA → load
-data/gold.duckdb one local spatial database (DuckDB + spatial extension)
-recommender/     standalone Python package + CLI: score reaches, explain them
-app/             FastAPI backend + small MapLibre frontend
+src/gold/pipeline/   fetch (sources.py) and build (build.py): data/raw → data/build
+src/gold/rules/      Gold and Fish pamphlet table → rows
+src/gold/score/      features (network evidence), score, legal, access, validate
+src/gold/engine/     run state, evidence, claude -p provider, publish
+src/gold/prompts/v1/ field-note prompt
+viewer/              Vite + MapLibre page reading runs/
 ```
 
-The recommender is the core. The web app is a thin layer over it.
+## How a stretch is scored
 
-## How a recommendation is made
+Every NHDPlus HR flowline in western Washington (712,786 segments across the Puget Sound, coastal and lower Columbia units) gets these signals. Each is kept visible in the results.
 
-1. **Locate:** ZIP code → point (Census ZCTA). Collect every stream reach (NHDPlus HR) inside the radius.
-2. **Score each reach** on separate evidence signals, each kept visible:
-   - **Known gold upstream:** WGS gold sites, especially placers and past producers, in the reach's upstream catchment, weighted by distance and by location accuracy.
-   - **Historic district:** the reach is in or draining from a mapped mining district.
-   - **Source rock upstream:** gold-associated geologic units in the catchment, such as quartz-vein-bearing metamorphics, intrusive contacts, and old gravels.
-   - **Geochemistry:** gold or pathfinder metals (As, Sb, Cu) in nearby stream-sediment samples.
-   - **Trap geometry:** gradient breaks, inside bends, confluences, and bedrock exposure (from the DEM).
-   - **Name hints:** a small weight for names like "Gold Creek".
-3. **Legal and access check:** the Gold and Fish work window for that stream and today's date; land status (national park, wilderness, tribal land, private); active BLM claims; distance to the nearest road.
-4. **Explain:** Claude turns the evidence into a short field note covering why the spot scored well, where on the reach to dig, the legal status, and confidence. It must not invent places or facts.
+1. **Gold sources upstream (36%).** WGS gold lode and placer sites, other metallic occurrences (those listing gold count 5× more than copper-only prospects), and closed and active BLM placer/lode claims are attached to the stream network. Their weight then flows downstream, fading by e^(−distance/12 km). Sites are weighted by production and by how precisely they are located. Placers attach to the named or larger stream nearby, not the closest side channel.
+2. **Documented placer nearby (22%).** The same accumulation with a 3 km fade.
+3. **Mining district (10%).** Inside a historic district, or draining one.
+4. **Gold-hosting rock upstream (15%).** For each 1:100k map unit, gold lode sites per km² against the regional average, shrunk toward the unit's lithology class (a weights-of-evidence approach), plus nearby mapped faults.
+5. **Gold-trap shape (14%).** Gradient breaks (steep above, gentler here), confluences, and workable gradient.
+6. **Name hint (3%).** Names like "Gold Creek".
 
-The weights start as hand-set expert values. Phase 4 checks them against known producers such as the Sultan River and Nooksack placers.
+These are multiplied by a **pannable-size** factor (mean annual flow) and a **glacial-gravel** penalty (glacial deposits with no real source upstream).
+
+## Legal layer
+- **Land:** PAD-US 4.1 plus Census tribal areas.
+  - Closed: national parks, wildlife refuges, military land, tribal land, and **WA DNR State Trust land** (DNR: "Gold panning is not allowed on State Trust lands").
+  - Open: national forest and BLM land (wilderness allowed with hand tools only).
+  - Check: other state and local land.
+  - Private: no public-land record.
+  - Rivers averaging over 1,000 cfs are flagged: their beds may be state-owned aquatic land, which needs a DNR use authorization.
+- **Claims:** BLM MLRS active claims (located only to the quarter-section).
+- **Work window:** the 2021 *Gold and Fish* table is parsed into 862 rows. A listed water governs reaches with its name in that county and inherits down to unlisted tributaries (pamphlet rule 2). "All other X tributaries" rows apply where present, and the county general window applies otherwise. Where a water has several sections, the stretch's distance from the mouth picks the section when the landmark can be located (mouth, river mile, tributary junction, or a landmark another row pins to a river mile). Falls, dams and bridges without river miles stay "varies".
+
+## Validation (`gold validate`)
+
+The test hides placers from the evidence, rescores, and ranks each hidden placer's stretch against pannable-size streams (order 3+, 1–6000 cfs) within 25 km. Lode mines stay visible, as they would to a prospector.
+
+| Run (2026-12-11, all of western WA, 82 stream placers) | In top 20% of comparable nearby streams | Median percentile |
+|---|---|---|
+| Random 30% of placers hidden, 5 seeds | **74%** (bar 70%) | 92 |
+| Whole 10 km cells hidden (`--strict`), 5 seeds | **54%** | 86 |
+
+- The strict test hides whole clusters, so one cell can take ten Gold Bar–area placers at once, and the result swings a lot by seed (it was 81% on the Puget Sound unit alone). Its misses are mostly placers on the big Skykomish mainstem, which the scorer ranks below the Index-area tributaries upstream. For hand panning that is arguably right, so I haven't tuned against it with so few placers. Changing the upstream fade distance (8–30 km) moves it only ±2 points.
+- 14 **ocean-beach placers** (Olympic coast, Ocean Shores, Long Beach) are a different deposit: wave-sorted beach sand, not stream gold. They are left out of the evidence and the test. A beach layer could be added separately; most of the Olympic coast is national park anyway.
+- Glacial lowland reaches make up under 1% of the top 1% of reaches.
+
+## Field notes and second opinion
+
+Prompt v2 (default) explains that the score is a rank and that missing production records are normal for Washington placers. With v1, Haiku called every score "weaker" (50 of 50). With v2 the split on the Sultan run is 17 agree, 5 weaker, 3 stronger, and on Battle Ground 14 / 10 / 1. The dissents point at real things: copper-only sources, scores carried by claims, a producing placer on the stretch itself. `gold renote <runId> --prompt-set vN` rewrites a run's notes without re-ranking.
+
+A run uses 25 `claude -p` calls on Haiku (about 3 minutes; about $0.06 API-equivalent, billed to the plan).
 
 ## Phases
 
-| # | Goal | Done when |
+| # | Goal | Status |
 |---|---|---|
-| 0 | Discovery | Every source in `data-sources.md` is ✅ or has a known substitute |
-| 1 | Data pipeline | One command builds `gold.duckdb` for western WA from scratch |
-| 2 | Recommender CLI | `gold recommend --zip 98294 --miles 25` prints a ranked, explained list |
-| 3 | Web app | Map with ZIP and radius inputs, ranked list, and per-reach detail panel |
-| 4 | Validation | Known placer streams rank in the top tier; known barren areas rank low; weights tuned |
-| 5 | Field loop | Log trips (date, spot, result) and feed them back into scoring |
+| 0 | Discovery | Done |
+| 1 | Data pipeline | Done (`gold fetch`, `gold build`) |
+| 2 | Recommender + run engine | Done (`gold run/resume/show/list`) |
+| 3 | Viewer | Done (`viewer/`) |
+| 4 | Validation | First pass done; tune further |
+| 5 | Field loop | Not started: log trips, feed results back |
+
+## Next
+
+- Stream-sediment geochemistry (USGS NGDB / NURE): measured gold and pathfinder metals. Not yet in the score.
+- Bulletin 37 (Huntting 1956) text for the top districts: which bar, which gravel, production figures.
+- Resolve more pamphlet sections (named falls, dams, bridges) with GNIS points.
+- Field-trip log (phase 5).
+- Expand beyond western Washington once the field loop says the scoring is useful.
 
 ## Known risks
-- **Location accuracy:** 72% of western WA gold sites have "highly variable" coordinates. The scorer uses catchment-level matching, not exact pins.
-- **Legal data is scattered:** the Gold and Fish work-window table has to be turned into data by hand and checked against the latest edition. Every recommendation will say "verify before you go."
-- **Glacial gold:** much of the Puget lowland gravel is glacial and spread thin. Sparse "flour gold" is common there, but concentrated deposits are rare. The scorer should tell these apart rather than overrate lowland rivers.
-- **Honest output:** some radii will contain nothing good. The app says so.
 
-## Open questions
-- Is recreational panning allowed on WA DNR trust lands?
-- Which western WA areas did NURE sample for stream sediment?
-- Can we get the 1:24k geology as a download (the map service requires a login)?
+- Site coordinates: ~72% of western WA gold sites have "highly variable" locations. Matching is to the watershed, and trust is weighted down.
+- Legal data is scattered and changes. Every result says to verify before you go.
+- Glacial flour gold makes lowland rivers look better than they pan. The scorer penalises them unless a real source is upstream.
+- Straight-line road distance ignores gates, cliffs and river crossings.
