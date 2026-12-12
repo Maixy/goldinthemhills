@@ -308,6 +308,26 @@ def build_reaches() -> None:
     _save(snaps, "site_snaps")
 
 
+def build_history() -> None:
+    """Bulletin 42 (1955) entries, linked to the WGS gold sites by county and name."""
+    from gold.history.bulletin42 import parse, text_from_pdf
+    from gold.history.match import link_sites
+
+    entries = parse(text_from_pdf(RAW / "texts" / "ger_b42_gold_in_washington.pdf"))
+    entries = entries[entries.county.isin(REGION_COUNTIES)].reset_index(drop=True)
+    _save(entries, "history_entries")
+    links = link_sites(entries, load("gold_sites"))
+    _save(links, "history_links")
+
+
+def build_gauges() -> None:
+    """Active USGS daily-discharge gauges, snapped to the stream network."""
+    from gold.flows.gauges import build_gauges as _build
+    from gold.pipeline.sources import REGION_BBOX
+
+    _save(_build(REGION_BBOX), "gauges")
+
+
 STEPS = {
     "region": build_region,
     "occurrences": build_occurrences,
@@ -318,6 +338,8 @@ STEPS = {
     "zcta": build_zcta,
     "rules": build_rules,
     "roads": build_roads,
+    "history": build_history,
+    "gauges": build_gauges,
     "reaches": build_reaches,
 }
 

@@ -27,13 +27,16 @@ from pydantic import BaseModel, Field
 
 from gold.config import BUILD, CRS_LATLON, ENGINE_VERSION, PROMPTS, RUNS
 from gold.engine.provider import ProviderError, make_provider
+from gold.engine.spots import add_spots
+from gold.engine.water import add_water, refresh_now
+from gold.history.match import entry_brief, stream_accounts
 from gold.pipeline.build import load
 from gold.score.score import weights_dict
 
 MI_TO_KM = 1.609344
 CACHE = RUNS / "_cache"
 DEFAULT_MODEL = "claude-haiku-5-5"
-DEFAULT_PROMPT_SET = "v2"
+DEFAULT_PROMPT_SET = "v3"
 UPSTREAM_SEARCH_KM = 15.0
 
 
@@ -195,8 +198,30 @@ def _unnamed(i: int, reaches: pd.DataFrame, graph: Graph) -> str:
     return "Unnamed stream"
 
 
+class History:
+    """Bulletin 42 (1955) entries: by WGS site, and placer accounts by stream."""
+
+    def __init__(self):
+        try:
+            self.entries = load("history_entries")
+            links = load("history_links")
+        except FileNotFoundError:
+            self.entries, links = None, pd.DataFrame(columns=["site_id", "entry"])
+        self.by_site = dict(zip(links.site_id, links.entry))
+
+    def site(self, site_id) -> str | None:
+        if self.entries is None or site_id not in self.by_site:
+            return None
+        return entry_brief(self.entries.loc[self.by_site[site_id]])["text"]
+
+    def stream(self, name: str, county: str) -> list[dict]:
+        if self.entries is None or not name:
+            return []
+        return stream_accounts(self.entries, name, county)
+
+
 def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: pd.DataFrame,
-              percentile: float) -> dict:
+              percentile: float, history: History) -> dict:
     up = graph.upstream(i, UPSTREAM_SEARCH_KM)
     near = snaps[snaps.reach.isin(up.keys())].copy()
     near["distance_km"] = near.reach.map(up).astype(float).round(1)
@@ -214,6 +239,7 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
             "district": x["district"] or None, "commodities": x["commodities"] or None,
             "location_uncertainty_m": int(x["uncertainty_m"]),
             "location_description": x["location_description"] or None,
+            "bulletin_42_1955": history.site(x["site_id"]),
         }
         for _, x in s.iterrows()
     ]
@@ -262,6 +288,7 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
             "multipliers": {"pannable_size": _num(r.m_pannable), "glacial_gravel_penalty": _num(r.m_glacial)},
         },
         "upstream_sources_within_15km": sources,
+        "placer_accounts_on_this_stream_1955": history.stream(r["name"], r.county) or None,
         "mining_claims_within_15km_upstream": claim_summary,
         "gold_sources_upstream_breakdown": {
             "note": "weighted evidence flowing down the network, fading with distance (beyond 15 km included)",
@@ -286,11 +313,12 @@ def _evidence(i: int, r: pd.Series, reaches: pd.DataFrame, graph: Graph, snaps: 
 
 def create_run(zip_code: str, miles: float, provider: str = "claude-code", model: str = DEFAULT_MODEL,
                prompt_set: str = DEFAULT_PROMPT_SET, n_main: int = 15, n_also: int = 10, n_more: int = 40,
-               max_hike_mi: float = 2.0, label: str = "") -> dict:
+               max_hike_mi: float = 2.0, label: str = "", lidar: bool = True) -> dict:
     reaches = load("reaches")
     snaps = load("site_snaps")
     lat, lon, origin = _origin(zip_code)
     graph = Graph(reaches)
+    history = History()
     mids = reaches.geometry.interpolate(0.5, normalized=True)
     dist_km = mids.distance(origin) / 1000
     in_radius = dist_km <= miles * MI_TO_KM
@@ -311,6 +339,8 @@ def create_run(zip_code: str, miles: float, provider: str = "claude-code", model
         results.append({
             "rank": rank,
             "tier": tier,
+            "reach_pos": int(i),
+            "reach_seq": [int(j) for j in seq],
             "id": str(int(r.nhdplus_id)),
             "stream": r["name"] or _unnamed(i, reaches, graph),
             "county": r.county,
@@ -319,10 +349,16 @@ def create_run(zip_code: str, miles: float, provider: str = "claude-code", model
             "center": [round(mid_ll.x, 5), round(mid_ll.y, 5)],
             "geometry": json.loads(gpd.GeoSeries([geom_ll]).to_json())["features"][0]["geometry"],
             "stretch_km": _num(sum(graph.length[j] for j in seq), 2),
-            "evidence": _evidence(i, r, reaches, graph, snaps, pct[i]),
+            "evidence": _evidence(i, r, reaches, graph, snaps, pct[i], history),
             "note": None,
             "note_status": "pending" if tier != "more" else "not-requested",
         })
+
+    add_water(results, reaches, graph, mids)
+    refresh_now(results)
+    rid = f"{zip_code}-{int(miles)}mi-{datetime.now():%Y%m%d}-{''.join(random.choices(string.ascii_lowercase, k=4))}"
+    if lidar:
+        add_spots(results, reaches, graph, _run_dir(rid))
 
     counts = {
         "reaches_in_radius": int(in_radius.sum()),
@@ -333,7 +369,6 @@ def create_run(zip_code: str, miles: float, provider: str = "claude-code", model
         "score_max_in_radius": _num(reaches.score[in_radius].max(), 1),
         "score_p90_western_wa": _num(reaches.score.quantile(0.9), 1),
     }
-    rid = f"{zip_code}-{int(miles)}mi-{datetime.now():%Y%m%d}-{''.join(random.choices(string.ascii_lowercase, k=4))}"
     state = {
         "id": rid,
         "label": label,
@@ -351,6 +386,7 @@ def create_run(zip_code: str, miles: float, provider: str = "claude-code", model
         "counts": counts,
         "usage": {"calls": 0, "input_tokens": 0, "output_tokens": 0, "api_equivalent_usd": 0.0},
         "results": results,
+        "conditions_updated": _now(),
     }
     save_state(state)
     print(f"run {rid}: {len(results)} stretches ranked "
@@ -466,6 +502,30 @@ def publish(state: dict) -> None:
 def run(zip_code: str, miles: float, **kw) -> dict:
     state = create_run(zip_code, miles, **kw)
     state = write_notes(state)
+    publish(state)
+    return state
+
+
+def fill_spots(run_id: str) -> dict:
+    """Find lidar spots for stretches that lack them, then rewrite just those notes."""
+    state = load_state(run_id)
+    reaches = load("reaches")
+    graph = Graph(reaches)
+    gained = add_spots(state["results"], reaches, graph, _run_dir(run_id), only_missing=True)
+    for r in gained:
+        r["note"], r["note_status"] = None, "pending"
+    save_state(state)
+    state = write_notes(state)
+    publish(state)
+    return state
+
+
+def conditions(run_id: str) -> dict:
+    """Refresh what the rivers are doing now (no model calls) and republish."""
+    state = load_state(run_id)
+    n = refresh_now(state["results"])
+    state["conditions_updated"] = _now()
+    print(f"current flow updated for {n} stretches")
     publish(state)
     return state
 

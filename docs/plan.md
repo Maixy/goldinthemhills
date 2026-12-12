@@ -49,6 +49,27 @@ Every NHDPlus HR flowline in western Washington (712,786 segments across the Pug
 
 These are multiplied by a **pannable-size** factor (mean annual flow) and a **glacial-gravel** penalty (glacial deposits with no real source upstream).
 
+## Inside a stretch: dig spots, timing and history (added 2026-12-12)
+
+These run for the 25 stretches that get field notes. They never change the ranking.
+
+- **Dig spots from lidar** (`src/gold/spots/terrain.py`):
+  - Downloads 1 m bare-earth elevation (USGS 3DEP) around the stretch and traces the channel bottom. The bed profile is forced to run downhill with an isotonic fit, so one deep pit doesn't skew it.
+  - Computes height above the channel for every pixel, then finds up to six labelled spots:
+    - bar: low, flat ground 0.15–1.6 m above the bed. Ranked higher on the inside of a bend or below a gradient break, and the pin goes at the bar's head.
+    - gradient: the bed slope at least 2.5× steeper above than below.
+    - narrows: the valley floor under half its usual width, between banks steeper than 28°.
+    - bench: a flat shelf 3–20 m up. The pin goes at the edge nearest the water.
+    - confluence: just below where a side creek joins.
+  - Also writes a shaded-relief PNG, tinted by height above the water, for the viewer.
+- **Water timing** (`src/gold/flows/gauges.py`):
+  - Picks a gauge on the same stream (up to 100 km downstream or 50 km upstream) when there is one. Otherwise it uses a similar-sized nearby gauge, avoiding dam-regulated ones.
+  - Scales the gauge's 30-year monthly medians to the stretch by the ratio of NHDPlus mean flows, and picks the lowest-water months inside the Gold and Fish window.
+  - Compares last winter's and this season's biggest daily flow with a typical year's peak. A flood at least 1.2× a typical peak likely restocked the bars.
+  - "Water now" comes from the latest gauge reading. `gold conditions <runId>` refreshes it without calling Claude.
+- **1955 accounts** (`src/gold/history/`): Bulletin 42 entries are attached to the upstream sources they describe, and placer entries naming the stretch's stream are attached to the stretch.
+- Prompt v3 tells Haiku to build "where to dig" on the lettered spots, give the best months, and use the 1955 details.
+
 ## Legal layer
 - **Land:** PAD-US 4.1 plus Census tribal areas.
   - Closed: national parks, wildlife refuges, military land, tribal land, and **WA DNR State Trust land** (DNR: "Gold panning is not allowed on State Trust lands").
@@ -87,12 +108,12 @@ A run uses 25 `claude -p` calls on Haiku (about 3 minutes; about $0.06 API-equiv
 | 2 | Recommender + run engine | Done (`gold run/resume/show/list`) |
 | 3 | Viewer | Done (`viewer/`) |
 | 4 | Validation | First pass done; tune further |
-| 5 | Field loop | Not started: log trips, feed results back |
+| 5 | Field loop | Not started: log trips, feed results back (deferred: needs a phone-friendly way to log) |
+| 6 | In-stretch targeting | Done: lidar dig spots, gauge timing, 1955 accounts |
 
 ## Next
 
 - Stream-sediment geochemistry (USGS NGDB / NURE): measured gold and pathfinder metals. Not yet in the score.
-- Bulletin 37 (Huntting 1956) text for the top districts: which bar, which gravel, production figures.
 - Resolve more pamphlet sections (named falls, dams, bridges) with GNIS points.
 - Field-trip log (phase 5).
 - Expand beyond western Washington once the field loop says the scoring is useful.
@@ -103,3 +124,5 @@ A run uses 25 `claude -p` calls on Haiku (about 3 minutes; about $0.06 API-equiv
 - Legal data is scattered and changes. Every result says to verify before you go.
 - Glacial flour gold makes lowland rivers look better than they pan. The scorer penalises them unless a real source is upstream.
 - Straight-line road distance ignores gates, cliffs and river crossings.
+- Lidar spots are found automatically. Lidar dates from 2014–2021, and floods since then may have moved bars. A "bench" can be glacial outwash rather than old river gravel. Narrows are found from the terrain's shape and may not be bedrock.
+- Gauge estimates for small creeks are scaled from bigger rivers and are rough. Regulated rivers (the Sultan below Culmback Dam) are flagged.
