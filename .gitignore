@@ -1,6 +1,10 @@
 data/raw/
+data/build/
+runs/
 *.duckdb
-*.duckdb.wal
 .venv/
 __pycache__/
 .env
+node_modules/
+viewer/dist/
+.DS_Store

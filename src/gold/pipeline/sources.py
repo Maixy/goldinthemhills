@@ -1,0 +1,108 @@
+"""Every external data source, and how to fetch it into data/raw/.
+
+Each fetcher is idempotent: it skips files that are already downloaded.
+`gold fetch --force <name>` re-downloads one source.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import zipfile
+from dataclasses import dataclass
+from typing import Callable
+
+from gold.config import NHD_HU4, RAW
+from gold.fetch import arcgis_layer, download
+
+# Western Washington plus a margin; layers are clipped to the county outline in the build step.
+REGION_BBOX = (-124.85, 45.53, -120.65, 49.01)
+
+DNR = "https://gis.dnr.wa.gov/site1/rest/services/Public_Geology"
+BLM_CLAIMS = "https://nlsdbpubgis.blm.gov/arcgis/rest/services/Mining_Claims/MiningClaims/MapServer"
+PADUS = "https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer/0"
+NHD_URL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Hydrography/NHDPlusHR/Beta/GDB/NHDPLUS_H_{hu4}_HU4_GDB.zip"
+CENSUS = "https://www2.census.gov/geo"
+OSM_URL = "https://download.geofabrik.de/north-america/us/washington/washington-latest.osm.pbf"
+GOLD_AND_FISH_PDF ="https://wdfw.wa.gov/sites/default/files/publications/02150/wdfw02150.pdf"
+
+
+@dataclass
+class Source:
+    name: str
+    description: str
+    fetch: Callable[[bool], None]
+
+
+def _unzip(path, dest):
+    if not dest.exists():
+        with zipfile.ZipFile(path) as z:
+            z.extractall(dest)
+
+
+def _dnr(layer: str, name: str, **kw):
+    return lambda force: arcgis_layer(f"{DNR}/{layer}", RAW / "dnr" / f"{name}.geojson", force=force, **kw)
+
+
+def _nhd(force: bool) -> None:
+    for hu4 in NHD_HU4:
+        z = download(NHD_URL.format(hu4=hu4), RAW / "nhdplus_hr" / f"NHDPLUS_H_{hu4}_HU4_GDB.zip", force=force)
+        _unzip(z, RAW / "nhdplus_hr" / hu4)
+
+
+def _census(force: bool) -> None:
+    for rel, name in [
+        ("tiger/GENZ2024/shp/cb_2024_us_county_500k.zip", "counties"),
+        ("tiger/GENZ2024/shp/cb_2024_us_aiannh_500k.zip", "tribal"),
+        ("docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_zcta_national.zip", "zcta"),
+    ]:
+        z = download(f"{CENSUS}/{rel}", RAW / "census" / f"{name}.zip", force=force)
+        _unzip(z, RAW / "census" / name)
+
+
+def _gold_and_fish(force: bool) -> None:
+    pdf = download(GOLD_AND_FISH_PDF, RAW / "wdfw" / "wdfw02150.pdf", force=force)
+    txt = pdf.with_suffix(".txt")
+    if force or not txt.exists():
+        subprocess.run(["pdftotext", "-layout", str(pdf), str(txt)], check=True)
+
+
+SOURCES: list[Source] = [
+    Source("gold_sites", "WGS gold and silver occurrences (DDS-30)",
+           _dnr("Mines_and_Minerals/MapServer/12", "gold_sites")),
+    Source("metallic_sites", "WGS all metallic occurrences (pathfinder metals)",
+           _dnr("Mines_and_Minerals/MapServer/13", "metallic_sites")),
+    Source("mining_districts", "WGS historic mining districts",
+           _dnr("Mines_and_Minerals/MapServer/22", "mining_districts")),
+    Source("abandoned_mines", "WGS inactive and abandoned mine field inventory",
+           _dnr("Mines_and_Minerals/MapServer/8", "abandoned_mines")),
+    Source("geology_units", "WGS 1:100,000 geologic map units (GeMS)",
+           _dnr("100K_Surface_Geology_WA_GeMS/MapServer/11", "geology_units",
+                bbox=REGION_BBOX, chunk=250, simplify_deg=0.00005)),
+    Source("geology_dmu", "WGS 1:100,000 description of map units",
+           _dnr("100K_Surface_Geology_WA_GeMS/MapServer/13", "geology_dmu", geometry=False, chunk=1000)),
+    Source("faults", "WGS 1:100,000 faults",
+           _dnr("100K_Surface_Geology_WA_GeMS/MapServer/7", "faults", bbox=REGION_BBOX)),
+    Source("claims_active", "BLM MLRS active mining claims",
+           lambda force: arcgis_layer(f"{BLM_CLAIMS}/1", RAW / "blm" / "claims_active.geojson",
+                                      bbox=REGION_BBOX, force=force)),
+    Source("claims_closed", "BLM MLRS closed mining claims",
+           lambda force: arcgis_layer(f"{BLM_CLAIMS}/2", RAW / "blm" / "claims_closed.geojson",
+                                      bbox=REGION_BBOX, force=force)),
+    Source("padus", "USGS PAD-US 4.1 protected areas (owner, manager, designation)",
+           lambda force: arcgis_layer(PADUS, RAW / "padus" / "padus_wa.geojson",
+                                      where="State_Nm='WA'", bbox=REGION_BBOX, chunk=200,
+                                      simplify_deg=0.00005, force=force)),
+    Source("census", "Census counties, tribal areas and ZIP code (ZCTA) centroids", _census),
+    Source("nhdplus_hr", "USGS NHDPlus High Resolution streams", _nhd),
+    Source("gold_and_fish", "WDFW Gold and Fish pamphlet (work times)", _gold_and_fish),
+    Source("osm", "OpenStreetMap Washington extract (roads and trails)",
+           lambda force: download(OSM_URL, RAW / "osm" / "washington-latest.osm.pbf", force=force)),
+]
+
+
+def fetch_all(only: list[str] | None = None, force: bool = False) -> None:
+    for s in SOURCES:
+        if only and s.name not in only:
+            continue
+        print(f"fetch {s.name}: {s.description}")
+        s.fetch(force)
