@@ -1,9 +1,9 @@
 """A run: rank the stretches around a ZIP code, gather evidence, write field notes, publish.
 
-Runs live in runs/<runId>/ (git-ignored: they reveal where you search).
+Runs live in runs/goldpanning/<runId>/ (git-ignored: they reveal where you search).
   state.json    everything the run knows; rewritten after every step, so a run can resume
   results.json  the published dataset the viewer reads
-runs/index.json lists published runs. Model answers are cached in runs/_cache/ by input hash,
+runs/goldpanning/index.json lists published runs. Model answers are cached in runs/_cache/ (shared by all modes) by input hash,
 so re-running or resuming never pays twice for the same note.
 """
 
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from gold.config import BUILD, CRS_LATLON, ENGINE_VERSION, PROMPTS, RUNS
+from gold.config import BUILD, CRS_LATLON, ENGINE_VERSION, GOLD_RUNS, PROMPTS, RUNS
 from gold.engine.provider import ProviderError, make_provider
 from gold.engine.spots import add_spots
 from gold.engine.water import add_water, refresh_now
@@ -62,7 +62,7 @@ def _now() -> str:
 
 
 def _run_dir(run_id: str):
-    return RUNS / run_id
+    return GOLD_RUNS / run_id
 
 
 def save_state(state: dict) -> None:
@@ -485,7 +485,7 @@ def publish(state: dict) -> None:
     state["published"] = _now()
     save_state(state)
     (d / "results.json").write_text(json.dumps(state, default=_json_default))
-    index_path = RUNS / "index.json"
+    index_path = GOLD_RUNS / "index.json"
     index = json.loads(index_path.read_text()) if index_path.exists() else []
     index = [x for x in index if x["id"] != state["id"]]
     index.append({

@@ -18,8 +18,8 @@ and Claude writes a short field note that uses all of it.
 ```
 gold fetch   →  data/raw/      public sources (USGS, WA DNR, BLM, PAD-US, WDFW, Census, OSM)
 gold build   →  data/build/    cleaned layers + reaches.parquet: every stream segment scored
-gold run     →  runs/<id>/     ranked stretches for a ZIP + radius, field notes by Claude
-viewer/      →  localhost      map and list of published runs (read-only)
+gold run     →  runs/goldpanning/<id>/   ranked stretches for a ZIP + radius, field notes by Claude
+viewer/      →  localhost:5178/goldpanning and /rockhounding (read-only map and list of published runs)
 ```
 
 `data/` and `runs/` are git-ignored. Runs reveal where you search, so they stay on this computer.
@@ -48,7 +48,7 @@ uv run gold list                                # published runs
 uv run gold show <runId>                        # ranked list in the terminal
 uv run gold validate --strict                   # test the scorer on hidden known placers
 
-cd viewer && npm run dev                        # open http://localhost:5178
+cd viewer && npm run dev                        # open http://localhost:5178/goldpanning
 ```
 
 Run options: `--top 15 --also 10` set how many stretches get field notes in the default view (public land, within `--max-hike-mi 2`). `--more 40` adds further stretches, such as private land or longer hikes, without notes, so the viewer's filters have something to show. `--model claude-sonnet-5-5` gives richer notes. `--no-lidar` skips the terrain step (it downloads ~10 MB of elevation per stretch the first time and takes a few minutes per run).

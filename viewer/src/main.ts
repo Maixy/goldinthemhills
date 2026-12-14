@@ -9,6 +9,28 @@ import type { Result, Run, RunIndexEntry, Spot, Water } from "./types";
 maplibregl.setWorkerUrl(workerUrl);
 
 const KM_PER_MI = 1.609344;
+
+// --- mode -------------------------------------------------------------------------------------
+// One app, two modes on the same map and code: /goldpanning and /rockhounding. Each mode's runs
+// are published to runs/<mode>/ and served at /<mode>/index.json and /<mode>/<runId>/….
+
+type Mode = "goldpanning" | "rockhounding";
+const MODES: Record<Mode, { title: string; footer: string; empty: string }> = {
+  goldpanning: {
+    title: "Gold panning",
+    footer: "Research aid, not permission. Confirm land ownership, mining claims and the current WDFW <em>Gold and Fish</em> pamphlet before you dig.",
+    empty: "No runs yet. Create one with <code>uv run gold run --zip 98294 --miles 60</code>.",
+  },
+  rockhounding: {
+    title: "Rockhounding",
+    footer: "Research aid, not permission. Collecting rules differ by land manager: national parks and most state parks don't allow it. Confirm before you take anything.",
+    empty: "Beach agates are coming next: beaches ranked by gravel and source rock, with a calendar of daylight low tides after storms. See <code>docs/rockhounding-plan.md</code>.",
+  },
+};
+if (!location.pathname.startsWith("/goldpanning") && !location.pathname.startsWith("/rockhounding"))
+  history.replaceState(null, "", "/goldpanning" + location.hash);
+const mode: Mode = location.pathname.startsWith("/rockhounding") ? "rockhounding" : "goldpanning";
+const BASE = `/${mode}`;
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 // --- formatting -------------------------------------------------------------------------------
@@ -251,7 +273,7 @@ function showTerrain(r: Result | null) {
   if (!r?.terrain || !run) return;
   const ov = r.terrain.overlay;
   if (ov && terrainOn) {
-    map.addSource("terrain", { type: "image", url: `/${run.id}/terrain/${ov.image}`, coordinates: ov.coordinates as [[number, number], [number, number], [number, number], [number, number]] });
+    map.addSource("terrain", { type: "image", url: `${BASE}/${run.id}/terrain/${ov.image}`, coordinates: ov.coordinates as [[number, number], [number, number], [number, number], [number, number]] });
     map.addLayer({ id: "terrain", type: "raster", source: "terrain", paint: { "raster-opacity": 0.85 } }, "radius");
   }
   spotMarkers = r.terrain.spots.map((s) => {
@@ -381,7 +403,7 @@ function verdictLine(r: Run): string {
 }
 
 async function loadRun(id: string) {
-  const res = await fetch(`/${id}/results.json`);
+  const res = await fetch(`${BASE}/${id}/results.json`);
   run = (await res.json()) as Run;
   selected = null;
   showTerrain(null);
@@ -404,10 +426,19 @@ async function loadRun(id: string) {
 }
 
 async function init() {
-  const res = await fetch("/index.json");
+  const m = MODES[mode];
+  document.title = `${m.title} · Gold in them Hills`;
+  $<HTMLElement>("#mode-title").textContent = m.title;
+  $<HTMLElement>("footer").innerHTML = m.footer;
+  document.querySelectorAll<HTMLAnchorElement>("#modes a").forEach((a) =>
+    a.classList.toggle("on", a.getAttribute("href") === BASE));
+  const res = await fetch(`${BASE}/index.json`);
   const picker = $<HTMLSelectElement>("#run-picker");
-  if (!res.ok) {
-    $<HTMLElement>("#run-meta").innerHTML = `No runs yet. Create one with <code>uv run gold run --zip 98294 --miles 60</code>.`;
+  const isJson = res.headers.get("content-type")?.includes("json");
+  if (!res.ok || !isJson) {  // the dev server answers a missing file with the app page
+    picker.hidden = true;
+    $<HTMLElement>("#filters").hidden = true;
+    $<HTMLElement>("#run-meta").innerHTML = m.empty;
     return;
   }
   const index = (await res.json()) as RunIndexEntry[];

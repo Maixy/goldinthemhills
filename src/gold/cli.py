@@ -22,7 +22,7 @@ import argparse
 import json
 import sys
 
-from gold.config import RUNS
+from gold.config import GOLD_RUNS
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         from gold.engine import run as R
         R.publish(R.load_state(a.run_id))
     elif a.cmd == "list":
-        path = RUNS / "index.json"
+        path = GOLD_RUNS / "index.json"
         for x in (json.loads(path.read_text()) if path.exists() else []):
             print(f"{x['id']:<34} {x['status']:<9} {x['results']:>3} stretches  top {x['top_score']:>5}  "
                   f"{x['model']}  {x['label']}")
