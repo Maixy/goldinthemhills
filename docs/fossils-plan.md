@@ -78,8 +78,8 @@ This mode can be tested the way the gold tool is, because PBDB is a real localit
 
 Depends on the rockhounding refactor (shared engine and viewer) and its shoreline layers.
 
-## Open decisions
+## Decisions (2026-12-13)
 
-1. Include road cuts? There are many and they're easy to reach, but they're usually road right-of-way with unclear rules, and roadside digging is a safety issue.
-2. Show PBDB sites on private land as "ask permission", as gold does with private land?
-3. Region: same 19 counties, shore and inland together?
+1. **Road cuts are included.** They're marked "check": road right-of-way rules are unclear, and the note always warns about traffic and loose slopes and says not to dig into the cut.
+2. **Sites on private land are shown as "ask permission"**, hidden by default behind the same "show private land" toggle as the gold tool.
+3. Region: same 19 counties, shore and inland together.

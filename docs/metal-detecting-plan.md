@@ -13,7 +13,7 @@ So the tool should point you to where detecting is both legal and productive, an
 
 1. **Modern losses (first mode):** coins, rings and jewelry at swimming beaches and busy parks. Beaches pay best after storms strip the sand, which reuses the rockhounding storm and tide logic.
 2. **Gold nuggets:** the Forest Service treats detecting for gold as prospecting under the mining laws (36 CFR 228), not as treasure hunting. This reuses the gold tool's ranking, adds a detector-specific filter (coarse gold, bedrock exposure), and keeps the claim warnings.
-3. **Historic sites:** shown only as "don't dig here" context: old townsites and mining camps from historic maps, so you know to avoid them or to look without digging.
+3. **Historic sites: left out entirely** (decided). The tool doesn't map them, score them or mention them. Results near a known historic place get no special flag either; the standard warning about RCW 27.53 and reporting historic finds is on every result.
 
 ## Rules found (checked 2026-12-13)
 
@@ -36,7 +36,6 @@ So the tool should point you to where detecting is both legal and productive, an
 | Swimming beaches, busy parks | OSM (beaches, `leisure=park`, swimming areas, playgrounds, picnic sites, lifeguard stations); Ecology public beach access points | OSM already in the pipeline |
 | Storm sand loss | Tides and buoys from the rockhounding plan | Shared |
 | Gold-nugget mode | The gold tool's ranking and lidar spots | Exists |
-| Historic places (to avoid) | USGS GNIS historical features; USGS historical topo maps (TopoView); BLM GLO survey plats; abandoned railways in OSM | To check |
 | Archaeological sites | DAHP's WISAARD database is restricted, not public. We can't check against it, so every result needs the warning. | — |
 
 ## Scoring (modern losses)
@@ -67,17 +66,17 @@ There's no public dataset of finds, so the scoring can't be tested against held-
 
 | # | Goal | Main work |
 |---|---|---|
-| 0 | Legal answers (runs alongside) | Find the State Parks list of designated detecting areas; city and county rules for the top beaches; confirm the NPS rule; check gold detecting on bench gravels |
+| 0 | Legal answers (runs alongside) | Find the State Parks list of designated detecting areas; confirm the NPS rule; start the city and county rules table with the parks near the first test ZIP |
 | 1 | Legal layer | Per-land-manager rule table; designated state park areas |
 | 2 | Candidates + scoring | OSM beaches and parks, use-intensity signals, shoreline dynamics |
 | 3 | Timing | Reuse tides and storms; seasonal crowd and storm cycle |
 | 4 | Run + notes + viewer | `/metaldetecting` page; notes covering etiquette (fill holes, pack out trash) and what to do with historic finds |
-| 5 | Gold-nugget mode | Re-weighted gold run with the coarse-gold filter |
+| 5 | Gold-nugget mode (later) | Re-weighted gold run with the coarse-gold filter; check the rules for detecting on dry bench gravels |
 
 Depends on the rockhounding refactor and its shoreline and tide layers.
 
-## Open decisions
+## Decisions (2026-12-13)
 
-1. First mode: modern losses on beaches and parks (recommended), or gold nuggets (more reuse, but western WA nuggets are scarce)?
-2. Historic places: show them on the map as "avoid", or leave them off entirely?
-3. City and county parks: research the rules for the top results by hand and record them, or show "check local rules" for all of them?
+1. **First mode: modern losses at beaches and parks.** Gold nuggets come later as a second mode.
+2. **Historic places are left out entirely**: no historic-map layer and no "avoid" markers.
+3. **City and county park rules are researched where possible.** For the parks that make a run's results, look up the city or county code and record it with a source link and the date checked. Where nothing can be found, show "check local rules" with a warning. The findings go in a small rules table in the repo, so they're reused across runs and can be re-checked.
