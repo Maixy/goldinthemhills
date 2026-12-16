@@ -1,6 +1,7 @@
 """Gold in them Hills command line.
 
   gold fetch [--only NAME ...] [--force]     download sources into data/raw/
+  gold fetch --prebuilt                      download ready-built layers into data/build/ instead
   gold build [--only STEP ...]               clean and score into data/build/
   gold run --zip 98294 --miles 60            rank, write field notes, publish a run
   gold resume <runId>                        continue a paused run (usage limit, Ctrl-C)
@@ -32,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fetch", help="download sources")
     f.add_argument("--only", nargs="*")
     f.add_argument("--force", action="store_true")
+    f.add_argument("--prebuilt", nargs="?", const="", metavar="TAG",
+                   help="download the built layers from a GitHub release instead (default: current snapshot)")
 
     b = sub.add_parser("build", help="build data/build/ layers and the scored reaches table")
     b.add_argument("--only", nargs="*")
@@ -67,6 +70,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     if a.cmd == "fetch":
+        if a.prebuilt is not None:
+            from gold.pipeline.prebuilt import TAG, fetch_prebuilt
+            fetch_prebuilt(a.prebuilt or TAG, force=a.force)
+            return 0
         from gold.pipeline.sources import fetch_all
         fetch_all(a.only, a.force)
     elif a.cmd == "build":

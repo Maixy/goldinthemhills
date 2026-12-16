@@ -32,8 +32,10 @@ Needs [uv](https://docs.astral.sh/uv/), Node 20+, `pdftotext` (poppler) and Clau
 
 ```bash
 uv sync
-uv run gold fetch          # ~2.5 GB download, ~9 GB on disk once unzipped
-uv run gold build          # ~10 minutes
+uv run gold fetch --prebuilt   # ~590 MB: ready-built layers from a GitHub release; enough to run searches
+# or rebuild everything from the original sources:
+uv run gold fetch              # ~2.5 GB download, ~9 GB on disk once unzipped
+uv run gold build              # ~1 hour
 cd viewer && npm install
 ```
 
