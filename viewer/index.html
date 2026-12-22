@@ -9,26 +9,26 @@
     <div id="app">
       <aside id="side">
         <header>
-          <h1>Gold in them Hills</h1>
+          <nav id="modes"><a href="/goldpanning">Gold panning</a><a href="/rockhounding">Rockhounding</a></nav>
+          <h1 id="mode-title">Gold in them Hills</h1>
           <select id="run-picker" aria-label="Run"></select>
           <div id="run-meta"></div>
         </header>
         <section id="filters">
           <label><input type="checkbox" id="f-private" /> Show private land</label>
-          <label><input type="checkbox" id="f-open" /> Open now only</label>
+          <label><input type="checkbox" id="f-open" /> <span id="f-open-label">Open now only</span></label>
           <label>Max hike <input type="range" id="f-hike" min="0.25" max="6" step="0.25" value="2" />
             <span id="f-hike-v">2 mi</span></label>
-          <label>Sort <select id="f-sort"><option value="score">Best gold potential</option>
+          <label>Sort <select id="f-sort"><option value="score">Best score</option>
             <option value="distance">Nearest</option></select></label>
         </section>
         <ol id="list"></ol>
-        <footer>Research aid, not permission. Confirm land ownership, mining claims and the current
-          WDFW <em>Gold and Fish</em> pamphlet before you dig.</footer>
+        <footer></footer>
       </aside>
       <main id="map-wrap">
         <div id="map"></div>
         <div id="basemap-toggle">
-          <button data-base="topo" class="on">Topo</button><button data-base="imagery">Satellite</button>
+          <button data-base="topo" class="on">Topo</button><button data-base="imagery">Satellite</button><button id="minerals-toggle" title="Documented gem, crystal and mineral sites across Washington">Mineral sites</button>
         </div>
         <article id="detail" hidden></article>
       </main>

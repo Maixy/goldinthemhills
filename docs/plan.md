@@ -33,7 +33,7 @@ src/gold/rules/      Gold and Fish pamphlet table → rows
 src/gold/score/      features (network evidence), score, legal, access, validate
 src/gold/engine/     run state, evidence, claude -p provider, publish
 src/gold/prompts/v1/ field-note prompt
-viewer/              Vite + MapLibre page reading runs/
+viewer/              Vite + MapLibre app: /goldpanning reads runs/goldpanning/, /rockhounding reads runs/rockhounding/
 ```
 
 ## How a stretch is scored

@@ -6,6 +6,9 @@ ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"  # downloaded source files (git-ignored)
 BUILD = ROOT / "data" / "build"  # cleaned, clipped layers (git-ignored)
 RUNS = ROOT / "runs"  # run state and published results (git-ignored: personal)
+# Each mode publishes into its own folder, served by the viewer at /<mode>/.
+GOLD_RUNS = RUNS / "goldpanning"
+ROCK_RUNS = RUNS / "rockhounding"
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
 # Bump when the scoring logic changes, so runs record which engine made them.

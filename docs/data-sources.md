@@ -76,3 +76,17 @@ Island, San Juan.
 - https://dnr.wa.gov/node/457 (DNR rockhounding and gold panning guidance)
 - https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer
 - https://nlsdbpubgis.blm.gov/arcgis/rest/services/Mining_Claims/MiningClaims/MapServer
+
+## 7. Rockhounding
+
+| Source | Status | Notes |
+|---|---|---|
+| **WA DNR ShoreZone Inventory** (`gis.dnr.wa.gov/site3/.../Aquatics/ShoreZone_Inventory/MapServer`, layers 19 and 2) | ✅ | 7,365 shore units, 1994–2000 aerial video survey. Gives shoreline type (gravel beach, sand flat, rock platform …), wave exposure, sediment source (bluffs, rivers, drift) and abundance, and intertidal width. |
+| **WA DNR aquatic parcel ownership** (`…/Washington_State_Aquatic_Lands_and_Boundaries/MapServer/1`) | ✅ | 43,842 tideland parcels: state-owned, private ("PRIVATE UNKNOWN"), tribal, city, port. |
+| **Ecology Coastal Atlas public beach access** (`fortress.wa.gov/ecy/gispublic/DataDownload/SEA_OCN_PublicBeachAccess.zip`) | ✅ | 1,001 access points (parking, fees, state park flag) and 1,553 shoreline lines classed by owner and public access. The Atlas's map services block scripts (403); the zip download works. |
+| **NOAA CO-OPS tide predictions** (`api.tidesandcurrents.noaa.gov`) | ✅ | High and low tides per station, fetched at run time for 7 days. |
+| **NOAA NDBC observations** (`ndbc.noaa.gov/data/realtime2/<id>.txt`) | ✅ | Wave height and gusts for the last ~45 days, to spot recent storms. |
+| **NWS gridpoint forecast** (`api.weather.gov`) | ✅ | Wave height and gusts for the coming week. |
+| **WGS nonmetallic mineral locations** (`Mines_and_Minerals/MapServer/11`) | ✅ | 1,902 sites statewide; in western WA it includes 29 gem and ornamental stone sites, quartz crystal, garnet, serpentine and olivine. Descriptions come from Bulletin 37. |
+| **USGS MRDS** (`mrdata.usgs.gov/mrds/mrds-csv.zip`) | ✅ | Adds 16 gemstone, garnet and quartz records not already in the WGS layer. |
+| Mindat | ✗ | Not used (decided: no API key). |

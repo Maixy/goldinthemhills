@@ -394,3 +394,15 @@ def _overlay(z, rem, dist, T, png_path) -> dict:
     corners = [T * (0, 0), T * (w, 0), T * (w, h), T * (0, h)]
     return {"image": png_path.name, "coordinates": [[round(v, 6) for v in TO_LL.transform(x, y)]
                                                     for x, y in corners]}
+
+
+def point_overlay(key: str, x: float, y: float, png_path, half_m: float = 800) -> dict | None:
+    """Shaded relief around a point (UTM 10N), fading out from the centre: for mineral sites."""
+    z, T = fetch_dem(f"pt-{key}", (x - half_m, y - half_m, x + half_m, y + half_m))
+    if np.isnan(z).mean() > 0.5:
+        return None
+    rows, cols = np.indices(z.shape)
+    cx, cy = T * (cols + 0.5, rows + 0.5)
+    dist = np.hypot(cx - x, cy - y) - (half_m - 300)  # full strength within ~500 m, fading to the edge
+    out = _overlay(z, np.full(z.shape, np.nan), dist, T, png_path)
+    return out
