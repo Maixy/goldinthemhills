@@ -1,6 +1,6 @@
 # Rockhounding plan: beach agates first
 
-Status: draft for discussion (2026-12-13). Nothing built yet.
+Status: **v1 built (2026-12-21)**: beach agates plus inland river gravels (added to v1 at the user's request). See "What v1 does" at the end.
 
 ## Goal
 
@@ -126,3 +126,30 @@ This is harder than gold, because there is no state database of agate finds.
 3. Calendar: **7 days**.
 4. Beaches with unresolved legal status are **shown with a warning**, as in the gold tool.
 5. **No Mindat API key.** There is no locality holdout; validation relies on the named-beach check and trips.
+
+## What v1 does (2026-12-21)
+
+**Beach agates** (`gold rocks run --kind beach`, `src/gold/rocks/build.py`, `run.py`, `timing.py`)
+- `gold build --only shore` scores all 7,360 ShoreZone units. Weights: gravel 30%, source rock within 1.5 km 30%, supply (sediment abundance, eroding bluffs, river mouths weighted by how much of the basin upstream is volcanic) 20%, wave exposure 15%, "agate" in names 5%.
+- **Legal status** comes from the upland manager (PAD-US fee land), DNR tideland owner, Ecology's access class and tribal reservations:
+  - Closed: national parks, refuges, military and tribal land.
+  - "Verify": state parks (RCW 79A.05.165), the Seashore Conservation Area beaches, DNR and WDFW land, and state-owned tidelands.
+  - Private: private tidelands.
+- Runs pick one unit per named beach or access point, at least 1 km apart, within 1.5 km of a public access point.
+- **Go-day calendar:** a "great" day needs a daylight low tide that is low for that station (relative to its tidal range, so Puget Sound's winter daytime lows of ~8 ft don't count), a storm in the last 3 days (buoy observations or the NWS forecast, with thresholds by exposure), and the Nov–Mar season.
+- **Named-beach check** (`gold rocks check`): 12 of 13 commonly named agate beaches rank in the top 20% of western WA beach units. The exception is Dungeness, at the 78th percentile.
+
+**River gravels** (`gold rocks run --kind river [--material jade]`, `src/gold/rocks/inland.py`, `river.py`)
+- Materials: jade, petrified wood, agate and jasper, quartz crystals, garnet, other gems.
+- Score weights: host rock upstream 45%, documented sites upstream 35%, gravel-bar shape and size 12%, name hint 8%.
+  - Host rock comes from the 1:100k map, by lithology class and keywords in unit descriptions: serpentinite for jade, fossil wood for petrified wood, amygdaloidal volcanics for agate, vugs and miarolitic cavities for crystals, garnet.
+  - Documented sites come from WGS nonmetallic and USGS MRDS records, carried downstream with distance fading on the gold tool's network.
+- Top streams per material match the known collecting areas: jade on the Skagit, Stillaguamish, Suiattle and Sauk; petrified wood on the Toutle and Cowlitz; agate on the Chehalis and Skookumchuck; crystals on the Middle Fork Snoqualmie; garnet on the Skykomish and Skagit.
+- Reuses the gold tool's stretch picking, USGS gauge timing, lidar gravel-bar pins (with rock-hunting tips) and terrain tint.
+- Rockhounding land rules differ from panning: DNR trust land is "verify" (DNR says personal rockhounding is allowed, though one page contradicts it), and national forest and BLM land are "open".
+
+**Fixes to the shared layers found along the way**
+- Census tribal areas now include reservations and trust land only. The Samish TDSA, a statistical area covering much of Skagit and the San Juans, had been closing land in both modes.
+- The viewer now draws lidar pins and the terrain tint reliably. It had been skipping them while map tiles were still loading.
+
+**Not yet:** outcrop and dig sites as their own result type (documented sites show on the map and in the evidence), road cuts, and a holdout test for inland materials. There are too few documented sites per material for a holdout to mean much.

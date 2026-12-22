@@ -241,6 +241,9 @@ def build_land() -> None:
             "Pub_Access", "GAP_Sts"]
     _save(pad[keep + ["geometry"]], "padus")
     tribal = gpd.read_file(next((RAW / "census" / "tribal").glob("*.shp")))
+    # Reservations and off-reservation trust land only (MTFCC G2100). Statistical areas such as
+    # the Samish TDSA (G2160) are census geography, not tribal land.
+    tribal = tribal[tribal.MTFCC == "G2100"]
     tribal = _clip(tribal, by_point=False)
     _save(tribal[["NAME", "geometry"]].rename(columns={"NAME": "name"}), "tribal")
 
@@ -328,6 +331,27 @@ def build_gauges() -> None:
     _save(_build(REGION_BBOX), "gauges")
 
 
+def build_shore() -> None:
+    """Rockhounding: one row per ShoreZone shore unit, scored for beach agates."""
+    from gold.rocks.build import build_shore as _build
+
+    _save(_build(load), "shore")
+
+
+def build_rock_sites() -> None:
+    """Rockhounding inland: documented gem and ornamental stone sites (WGS + USGS MRDS)."""
+    from gold.rocks.inland import build_rock_sites as _build
+
+    _save(_build(load), "rock_sites")
+
+
+def build_rock_reaches() -> None:
+    """Rockhounding inland: per-material scores for every stream reach (river gravels)."""
+    from gold.rocks.inland import build_rock_reaches as _build
+
+    _save(_build(load), "rock_reaches")
+
+
 STEPS = {
     "region": build_region,
     "occurrences": build_occurrences,
@@ -340,6 +364,9 @@ STEPS = {
     "roads": build_roads,
     "history": build_history,
     "gauges": build_gauges,
+    "shore": build_shore,
+    "rock_sites": build_rock_sites,
+    "rock_reaches": build_rock_reaches,
     "reaches": build_reaches,
 }
 

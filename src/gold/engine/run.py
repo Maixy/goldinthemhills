@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from gold.config import BUILD, CRS_LATLON, ENGINE_VERSION, GOLD_RUNS, PROMPTS, RUNS
+from gold.config import BUILD, CRS_LATLON, ENGINE_VERSION, GOLD_RUNS, PROMPTS, ROCK_RUNS, RUNS
 from gold.engine.provider import ProviderError, make_provider
 from gold.engine.spots import add_spots
 from gold.engine.water import add_water, refresh_now
@@ -55,18 +55,28 @@ class FieldNote(BaseModel):
     second_opinion: SecondOpinion
 
 
+def note_schema(mode: str):
+    if mode == "rockhounding":
+        from gold.rocks.run import RockNote
+        return RockNote
+    return FieldNote
+
+
 # --- helpers ----------------------------------------------------------------------------------
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _run_dir(run_id: str):
-    return GOLD_RUNS / run_id
+MODE_DIRS = {"goldpanning": GOLD_RUNS, "rockhounding": ROCK_RUNS}
+
+
+def _run_dir(run_id: str, mode: str = "goldpanning"):
+    return MODE_DIRS[mode] / run_id
 
 
 def save_state(state: dict) -> None:
-    d = _run_dir(state["id"])
+    d = _run_dir(state["id"], state.get("mode", "goldpanning"))
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / "state.json.tmp"
     tmp.write_text(json.dumps(state, indent=1, default=_json_default))
@@ -74,7 +84,11 @@ def save_state(state: dict) -> None:
 
 
 def load_state(run_id: str) -> dict:
-    return json.loads((_run_dir(run_id) / "state.json").read_text())
+    for mode in MODE_DIRS:
+        path = _run_dir(run_id, mode) / "state.json"
+        if path.exists():
+            return json.loads(path.read_text())
+    raise SystemExit(f"no run named {run_id}")
 
 
 def _json_default(o):
@@ -410,6 +424,7 @@ def write_notes(state: dict, concurrency: int = 3) -> dict:
     p = state["params"]
     provider = make_provider(p["provider"], p["model"])
     system, user_tpl = _prompts(p["prompt_set"])
+    schema = note_schema(state.get("mode", "goldpanning"))
     CACHE.mkdir(parents=True, exist_ok=True)
     todo = [r for r in state["results"] if r["note_status"] in ("pending", "error")]
     if not todo:
@@ -428,7 +443,7 @@ def write_notes(state: dict, concurrency: int = 3) -> dict:
         last = None
         for attempt in range(3):
             try:
-                c = provider.complete(system, user, FieldNote)
+                c = provider.complete(system, user, schema)
                 payload = {"note": c.data.model_dump(), "model": c.model, "input_tokens": c.input_tokens,
                            "output_tokens": c.output_tokens, "cost_usd": c.cost_usd, "duration_ms": c.duration_ms}
                 if p["provider"] != "fake":
@@ -478,14 +493,15 @@ def write_notes(state: dict, concurrency: int = 3) -> dict:
 # --- publish ----------------------------------------------------------------------------------
 
 def publish(state: dict) -> None:
-    d = _run_dir(state["id"])
+    mode = state.get("mode", "goldpanning")
+    d = _run_dir(state["id"], mode)
     pending = sum(r["note_status"] in ("pending", "error") for r in state["results"])
     if state["status"] == "noted":
         state["status"] = "complete"
     state["published"] = _now()
     save_state(state)
     (d / "results.json").write_text(json.dumps(state, default=_json_default))
-    index_path = GOLD_RUNS / "index.json"
+    index_path = MODE_DIRS[mode] / "index.json"
     index = json.loads(index_path.read_text()) if index_path.exists() else []
     index = [x for x in index if x["id"] != state["id"]]
     index.append({

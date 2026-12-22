@@ -141,6 +141,10 @@ export type Result = {
   note_status: string;
   water?: Water | null;
   terrain?: Terrain | null;
+  // rockhounding
+  calendar?: Calendar | null;
+  materials?: string[];
+  access_lonlat?: [number, number] | null;
 };
 
 export type Run = {
@@ -155,4 +159,70 @@ export type Run = {
   counts: Record<string, number>;
   results: Result[];
   conditions_updated?: string;
+  mode?: "goldpanning" | "rockhounding";
+  kind?: "beach-agates" | "river";
+  material?: string | null;
+  sites?: RockSite[];
 };
+
+// --- rockhounding ------------------------------------------------------------------------------
+
+export type GoDay = {
+  date: string;
+  rating: "great" | "good" | "fair" | "poor";
+  in_season: boolean;
+  low_time: string | null;
+  low_ft: number | null;
+  walk_window: string | null;
+  sunrise: string;
+  sunset: string;
+  storm: string | null;
+  no_daylight_low: boolean;
+};
+
+export type Calendar = {
+  days: GoDay[];
+  tide_station: string | null;
+  buoy: string | null;
+  storm_threshold: { wave_m: number; gust_mph: number };
+};
+
+export type RockLand = { status: string; reason: string; note: string; [k: string]: unknown };
+
+export type BeachEvidence = {
+  beach: { name: string; county: string; type: string; detail: string; exposure_to_waves: string | null;
+    open_ocean: boolean; intertidal_width_m: number | null; length_m: number };
+  score: { total: number; percentile_in_western_wa: number; components_0_to_1: Record<string, number> };
+  source_rock_within_1_5km: { units: string | null; volcanic_share: number; glacial_share: number };
+  sediment_supply: { main_source: string | null; abundance: string | null;
+    river_mouth_within_3km: { river: string; distance_km: number; drainage_km2: number; volcanic_share_upstream: number } | null };
+  land: RockLand;
+  access: { public_access_point: string | null; straight_line_km: number | null; parking: string | null; fee: string | null };
+  timing: { tide_station: string | null };
+};
+
+export type Material = { material: string; key: string; score: number; host_rock_km_upstream_faded: number;
+  documented_sites_upstream_faded: number };
+
+export type RiverEvidence = {
+  stretch: { stream: string; county: string; stream_order: number; mean_annual_flow_cfs: number | null;
+    gradient_pct: number | null; elevation_m: number | null };
+  score: { total: number; percentile_in_western_wa: number; gravel_bars_0_to_1: number };
+  materials: Material[];
+  documented_sites_upstream_within_25km: { name: string; materials: string; distance_km_upstream: number;
+    description: string | null; source: string }[] | null;
+  host_rock_upstream: { for: string; unit: string; class: string; km_of_stream: number }[] | null;
+  land: RockLand;
+  access: { straight_line_km_to_road: number | null; nearest_road_type: string | null; straight_line_km_to_trail: number | null };
+};
+
+export type RockNote = {
+  headline: string;
+  why: string;
+  where_to_look: string[];
+  how_to_look: string[];
+  cautions: string[];
+  second_opinion: { verdict: "stronger" | "agree" | "weaker"; reason: string };
+};
+
+export type RockSite = { name: string; materials: string; description: string | null; lon: number; lat: number };

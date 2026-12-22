@@ -128,14 +128,18 @@ class FakeProvider:
 
     def complete(self, system: str, user: str, schema: type[T], effort: str | None = None) -> Completion:
         ev = json.loads(user.split("EVIDENCE:", 1)[1])
-        name = ev["stretch"]["stream"] or "Unnamed stream"
-        fake = {
-            "headline": f"{name}: offline placeholder note",
-            "why": f"Placeholder written without a model. Score {ev['score']['total']}.",
-            "where_to_dig": ["Inside bends", "Behind large boulders", "Bedrock cracks at low water"],
-            "cautions": ["Placeholder note: run with --provider claude-code for real notes"],
-            "second_opinion": {"verdict": "agree", "reason": "Fake provider always agrees."},
-        }
+        name = (ev.get("stretch") or ev.get("beach") or {}).get("stream") or \
+            (ev.get("beach") or {}).get("name") or "Unnamed place"
+        fake: dict = {}
+        for field, info in schema.model_fields.items():
+            if field == "headline":
+                fake[field] = f"{name}: offline placeholder note"
+            elif field == "second_opinion":
+                fake[field] = {"verdict": "agree", "reason": "Fake provider always agrees."}
+            elif "list" in str(info.annotation):
+                fake[field] = [f"Placeholder {field.replace('_', ' ')} (run with --provider claude-code)"]
+            else:
+                fake[field] = f"Placeholder written without a model. Score {ev['score']['total']}."
         return Completion(schema.model_validate(fake), self.model, 0, 0, 0.0, 0)
 
 

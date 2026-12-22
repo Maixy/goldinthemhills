@@ -16,10 +16,10 @@
         </header>
         <section id="filters">
           <label><input type="checkbox" id="f-private" /> Show private land</label>
-          <label><input type="checkbox" id="f-open" /> Open now only</label>
+          <label><input type="checkbox" id="f-open" /> <span id="f-open-label">Open now only</span></label>
           <label>Max hike <input type="range" id="f-hike" min="0.25" max="6" step="0.25" value="2" />
             <span id="f-hike-v">2 mi</span></label>
-          <label>Sort <select id="f-sort"><option value="score">Best gold potential</option>
+          <label>Sort <select id="f-sort"><option value="score">Best score</option>
             <option value="distance">Nearest</option></select></label>
         </section>
         <ol id="list"></ol>

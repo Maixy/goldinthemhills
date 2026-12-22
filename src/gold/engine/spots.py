@@ -40,7 +40,7 @@ def _junctions(seq: list[int], reaches, graph) -> list[tuple[str, float, float]]
 
 
 def add_spots(results: list[dict], reaches, graph, run_dir, tiers=("main", "also"), workers: int = 2,
-              only_missing: bool = False) -> list[dict]:
+              only_missing: bool = False, hints: dict | None = None) -> list[dict]:
     """Returns the results that gained spots."""
     todo = [r for r in results if r["tier"] in tiers and not (only_missing and r.get("terrain"))]
     t0 = time.time()
@@ -74,7 +74,7 @@ def add_spots(results: list[dict], reaches, graph, run_dir, tiers=("main", "also
                        "Check each one on the ground.",
                 "lidar": out.get("lidar", {}).get("name"),
                 "spots": [{k: v for k, v in s.items() if k not in ("lon", "lat", "strength")}
-                          | {"tip": KIND_HINT[s["kind"]]} for s in out["spots"]],
+                          | {"tip": (hints or KIND_HINT)[s["kind"]]} for s in out["spots"]],
             }
     done = [r for r in todo if r.get("terrain") and r["terrain"].get("spots")]
     print(f"  lidar spots: {len(done)}/{len(todo)} stretches ({time.time() - t0:.0f}s)")
