@@ -16,6 +16,9 @@ from gold.fetch import arcgis_layer, download
 
 # Western Washington plus a margin; layers are clipped to the county outline in the build step.
 REGION_BBOX = (-124.85, 45.53, -120.65, 49.01)
+# All of Washington, for statewide layers (mineral sites map, "sites" rockhounding runs).
+STATE_BBOX = (-124.85, 45.53, -116.90, 49.01)
+EAST_BBOX = (-121.80, 45.53, -116.90, 49.01)
 
 DNR = "https://gis.dnr.wa.gov/site1/rest/services/Public_Geology"
 BLM_CLAIMS = "https://nlsdbpubgis.blm.gov/arcgis/rest/services/Mining_Claims/MiningClaims/MapServer"
@@ -107,6 +110,17 @@ SOURCES: list[Source] = [
     Source("bulletin42", "Huntting 1955, Gold in Washington (WA DMG Bulletin 42)",
            lambda force: download("https://file.dnr.wa.gov/publications/ger_b42_gold_in_washington.pdf",
                                   RAW / "texts" / "ger_b42_gold_in_washington.pdf", force=force)),
+    # --- statewide (mountain and east-side mineral sites) ---
+    Source("geology_units_east", "WGS 1:100,000 geologic map units, east of the Cascade crest",
+           _dnr("100K_Surface_Geology_WA_GeMS/MapServer/11", "geology_units_east",
+                bbox=EAST_BBOX, chunk=250, simplify_deg=0.00005)),
+    Source("padus_state", "USGS PAD-US 4.1 protected areas, all of Washington",
+           lambda force: arcgis_layer(PADUS, RAW / "padus" / "padus_wa_state.geojson",
+                                      where="State_Nm='WA'", bbox=STATE_BBOX, chunk=200,
+                                      simplify_deg=0.00005, force=force)),
+    Source("claims_active_state", "BLM MLRS active mining claims, all of Washington",
+           lambda force: arcgis_layer(f"{BLM_CLAIMS}/1", RAW / "blm" / "claims_active_state.geojson",
+                                      bbox=STATE_BBOX, force=force)),
     # --- rockhounding ---
     Source("nonmetallic_sites", "WGS nonmetallic mineral occurrences (gem and ornamental stones, crystals, garnet)",
            _dnr("Mines_and_Minerals/MapServer/11", "nonmetallic_sites")),

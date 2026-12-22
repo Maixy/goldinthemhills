@@ -8,6 +8,7 @@
   gold renote <runId> [--prompt-set v2] [--model ...]   rewrite a run's field notes, same ranking
   gold spots <runId>                         add missing lidar dig spots, rewrite those notes
   gold conditions <runId>                    refresh current river flows for a run (no model calls)
+  gold layers                                regenerate the viewer's statewide mineral-sites layer
   gold publish <runId>                       re-publish a run's results.json
   gold list                                  list published runs
   gold show <runId>                          print a run's ranked list
@@ -17,6 +18,7 @@ Rockhounding (beach agates):
   gold rocks run --zip 98520 --miles 40      beaches (agates, 7-day calendars) and river gravels (jade, petrified
                                              wood, agate/jasper, crystals, garnet); one run per kind
   gold rocks run ... --kind river --material jade   one kind, one material
+  gold rocks run --zip 98926 --kind sites    documented gem/crystal/specimen sites, anywhere in WA (incl. east side)
   gold rocks conditions <runId>              refresh the calendars (tides, storms; no model calls)
   gold rocks list | show <runId> | check     published runs, one run's list, named-beach sanity check
 
@@ -69,12 +71,14 @@ def main(argv: list[str] | None = None) -> int:
     rn.add_argument("--model", default=None)
     rn.add_argument("--provider", default=None, choices=["claude-code", "fake"])
     sub.add_parser("list")
+    sub.add_parser("layers", help="regenerate the viewer's statewide map layers (mineral sites)")
     rk = sub.add_parser("rocks", help="rockhounding: beach agates")
     rsub = rk.add_subparsers(dest="rcmd", required=True)
     rr = rsub.add_parser("run")
     rr.add_argument("--zip", required=True)
     rr.add_argument("--miles", type=float, default=40)
-    rr.add_argument("--kind", default="beach,river", help="beach, river, or both (default)")
+    rr.add_argument("--kind", default="beach,river,sites",
+                    help="beach, river, sites (in-place mineral sites, statewide), comma-separated; default all three")
     rr.add_argument("--material", default=None, help="river runs: jade, petrified_wood, agate_jasper, crystals, "
                                                        "garnet, other_gems (default: best of all)")
     rr.add_argument("--max-hike-mi", type=float, default=2.0)
@@ -149,6 +153,10 @@ def main(argv: list[str] | None = None) -> int:
             R.conditions(a.run_id)
     elif a.cmd == "rocks":
         return _rocks(a)
+    elif a.cmd == "layers":
+        from gold.pipeline.build import load
+        from gold.rocks.sites import write_layer
+        write_layer(load("mineral_sites"))
     elif a.cmd == "publish":
         from gold.engine import run as R
         R.publish(R.load_state(a.run_id))
@@ -187,6 +195,12 @@ def _rocks(a) -> int:
                 st = K.create_rock_run(a.zip, a.miles, provider=a.provider, model=model,
                                        prompt_set=a.prompt_set or K.DEFAULT_PROMPT_SET, n_main=a.top, n_also=a.also,
                                        n_more=a.more, label=a.label or f"Beach agates near {a.zip}")
+            elif kind == "sites":
+                from gold.rocks import sites_run as S
+                st = S.create_sites_run(a.zip, a.miles, provider=a.provider, model=model,
+                                        prompt_set=a.prompt_set or S.DEFAULT_PROMPT_SET, n_main=a.top, n_also=a.also,
+                                        n_more=a.more, max_hike_mi=a.max_hike_mi,
+                                        label=a.label or f"Mineral sites near {a.zip}", lidar=not a.no_lidar)
             elif kind == "river":
                 what = (a.material or "river gravels").replace("_", " ")
                 st = V.create_river_run(a.zip, a.miles, provider=a.provider, model=model,

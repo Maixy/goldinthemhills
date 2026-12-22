@@ -160,7 +160,7 @@ export type Run = {
   results: Result[];
   conditions_updated?: string;
   mode?: "goldpanning" | "rockhounding";
-  kind?: "beach-agates" | "river";
+  kind?: "beach-agates" | "river" | "sites";
   material?: string | null;
   sites?: RockSite[];
 };
@@ -226,3 +226,14 @@ export type RockNote = {
 };
 
 export type RockSite = { name: string; materials: string; description: string | null; lon: number; lat: number };
+
+export type SiteEvidence = {
+  site: { name: string; county: string; materials: string; recorded_as: string | null; description: string | null;
+    location: string | null; source: string; location_accuracy: string | null; east_of_cascades: boolean };
+  score: { total: number; percentile_in_washington: number; components_0_to_1: Record<string, number> };
+  nearby_sites_same_material_within_5km: { name: string; materials: string; distance_km: number; description: string | null }[] | null;
+  rock_within_1km: string | null;
+  terrain: { elevation_m: number | null; likely_season: string; season_months: number[] };
+  land: { status: string; reason: string; note: string; active_mining_claim_within_400m: boolean };
+  access: { straight_line_km_to_road: number | null; straight_line_km_to_trail: number | null };
+};

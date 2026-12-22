@@ -128,8 +128,8 @@ class FakeProvider:
 
     def complete(self, system: str, user: str, schema: type[T], effort: str | None = None) -> Completion:
         ev = json.loads(user.split("EVIDENCE:", 1)[1])
-        name = (ev.get("stretch") or ev.get("beach") or {}).get("stream") or \
-            (ev.get("beach") or {}).get("name") or "Unnamed place"
+        name = (ev.get("stretch") or {}).get("stream") or (ev.get("beach") or {}).get("name") or \
+            (ev.get("site") or {}).get("name") or "Unnamed place"
         fake: dict = {}
         for field, info in schema.model_fields.items():
             if field == "headline":

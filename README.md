@@ -6,6 +6,8 @@ A personal tool for treasure hunting in western Washington, with two modes on on
 - **Rockhounding** (`/rockhounding`):
   - **beach agates:** beaches ranked by gravel, source rock and supply, each with a 7-day calendar of daylight low tides after storms.
   - **river gravels:** stretches ranked for jade, petrified wood, agate and jasper, quartz crystals and garnet, with the same lidar and water timing as gold.
+  - **mineral sites:** documented gem, crystal and specimen-mineral localities anywhere in Washington, including the east side, each with land status, elevation-based season and field notes.
+- **A statewide "Mineral sites" map layer** in both modes: 327 collectible sites plus 1,847 old mines for reference, coloured by type, with descriptions and land status on click.
 
 Gold panning in more detail: a tool for finding promising gold-panning spots in western Washington. Give it a ZIP code and a distance. It ranks nearby stretches of stream using historic mines and placers, geology, stream shape and old mining claims. It checks land status and the WDFW *Gold and Fish* work window. For each top stretch it then:
 
@@ -39,7 +41,8 @@ Needs [uv](https://docs.astral.sh/uv/), Node 20+, `pdftotext` (poppler) and Clau
 
 ```bash
 uv sync
-uv run gold fetch --prebuilt   # ~600 MB: ready-built layers from a GitHub release; enough to run searches
+uv run gold fetch --prebuilt   # ~640 MB: ready-built layers from a GitHub release; enough to run searches
+uv run gold layers             # the viewer's statewide "Mineral sites" map layer
 # or rebuild everything from the original sources:
 uv run gold fetch              # ~2.5 GB download, ~9 GB on disk once unzipped
 uv run gold build              # ~1 hour
@@ -57,6 +60,7 @@ uv run gold conditions <runId>                  # refresh "water now" from USGS 
 uv run gold rocks run --zip 98294 --miles 60    # beach agates + river gravels: two runs
 uv run gold rocks run --zip 98294 --kind river --material jade   # one kind, one material
 uv run gold rocks conditions <runId>            # refresh tide/storm calendars or water now
+uv run gold rocks run --zip 98294 --miles 100 --kind sites   # documented mineral sites, anywhere in WA
 uv run gold rocks check                         # where well-known agate beaches rank
 uv run gold list                                # published runs
 uv run gold show <runId>                        # ranked list in the terminal

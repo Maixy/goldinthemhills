@@ -162,6 +162,14 @@ def _lith_class(text: str) -> str:
 
 def build_geology() -> None:
     units = _clip(_geojson(RAW / "dnr" / "geology_units.geojson"), by_point=False)
+    _save(geology_from_units(units), "geology")
+    faults = _clip(_geojson(RAW / "dnr" / "faults.geojson"), by_point=False)
+    _save(faults[["geometry"]], "faults")
+
+
+def geology_from_units(units: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Join 1:100k map units to their descriptions and classify the rock (shared by west and east)."""
+    units = units.to_crs(CRS_METRIC)
     dmu = pd.DataFrame(json.loads((RAW / "dnr" / "geology_dmu.geojson").read_text())["features"])
     dmu = pd.json_normalize(dmu["properties"])
     dmu = dmu.drop_duplicates("DMU_FEATURE_QUAD_UNIT")[
@@ -187,10 +195,7 @@ def build_geology() -> None:
         geometry=units.geometry,
         crs=units.crs,
     )
-    out = out[out.geometry.notna() & ~out.geometry.is_empty]
-    _save(out, "geology")
-    faults = _clip(_geojson(RAW / "dnr" / "faults.geojson"), by_point=False)
-    _save(faults[["geometry"]], "faults")
+    return out[out.geometry.notna() & ~out.geometry.is_empty]
 
 
 # --- streams -----------------------------------------------------------------------------------
@@ -338,6 +343,21 @@ def build_shore() -> None:
     _save(_build(load), "shore")
 
 
+def build_statewide() -> None:
+    """All-Washington layers for the mineral-sites map and "sites" runs (the west-only layers stay as they are)."""
+    from gold.rocks.sites import build_statewide as _build
+
+    for name, gdf in _build(load).items():
+        _save(gdf, name)
+
+
+def build_mineral_sites() -> None:
+    """Statewide documented gem, crystal and specimen-mineral sites, scored; plus the viewer's map layer."""
+    from gold.rocks.sites import build_mineral_sites as _build
+
+    _save(_build(load), "mineral_sites")
+
+
 def build_rock_sites() -> None:
     """Rockhounding inland: documented gem and ornamental stone sites (WGS + USGS MRDS)."""
     from gold.rocks.inland import build_rock_sites as _build
@@ -367,6 +387,8 @@ STEPS = {
     "shore": build_shore,
     "rock_sites": build_rock_sites,
     "rock_reaches": build_rock_reaches,
+    "statewide": build_statewide,
+    "mineral_sites": build_mineral_sites,
     "reaches": build_reaches,
 }
 

@@ -73,3 +73,19 @@ def test_calendar_rates_storm_then_daylight_low(monkeypatch):
     assert day["2026-12-22"]["rating"] == "great"
     assert day["2026-12-22"]["storm"].startswith("6.0 m waves")
     assert day["2026-12-23"]["rating"] == "poor"  # no low tide that day in the fake table
+
+
+def test_mineral_site_rules():
+    from gold.rocks.sites import _kinds as site_kinds, _legal as site_legal, season
+
+    assert site_kinds("Thulite occurs as lenses as much as 3 ft across") == ["thulite_epidote"]
+    assert site_kinds("Fire opals reported to be large") == ["opal"]
+    assert "opal" not in site_kinds("Opalized logs and log fragments")  # that's petrified wood
+    assert site_kinds("Opalized logs and log fragments") == ["petrified_wood"]
+    assert site_legal("SPR", "", "", False)[0] == "closed"
+    assert site_legal("", "", "", False, "Ginkgo Petrified Forest State Park")[0] == "closed"  # named park, point off-parcel
+    assert site_legal("BLM", "", "", False)[0] == "open" and "250 lb" in site_legal("BLM", "", "", False)[1]
+    assert site_legal("USFS", "", "", True)[0] == "closed"  # tribal wins
+    assert site_legal("", "", "", False)[0] == "private"
+    assert season(1800, False)[1] == [7, 8, 9]
+    assert 7 not in season(300, True)[1]  # east-side lowlands: skip the summer heat

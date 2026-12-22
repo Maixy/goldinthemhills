@@ -1,6 +1,6 @@
 # Rockhounding plan: mountain and east-side mineral sites
 
-Status: draft for discussion (2026-12-22). Nothing built yet.
+Status: **v1 built (2026-12-22)**. See "Decisions and what v1 does" at the end.
 
 ## Goal
 
@@ -88,9 +88,37 @@ Field notes explain:
 | 5 | Validation | Holdout per material and the named-area check. |
 | later | East-side rivers | Add the NHDPlus HR units for eastern WA (1701 Pend Oreille–Spokane, 1702 Upper Columbia, 1703 Yakima, 1707 Middle Columbia, 1706 Lower Snake) so river-gravel and gold modes work east of the crest. That's several GB of raw downloads, so it could be built and then the raw files deleted. |
 
-## Open decisions
+## Open decisions (answered below)
 
 1. Region: whole state for the sites map and "sites" runs, with east-side rivers later? (Recommended, because east-side rivers cost several GB of disk.)
 2. Include **metallic mine dumps** as specimen sites, or keep them as a map-only reference layer? I recommend map-only, for safety and claims.
 3. Show **host-rock areas without documented sites** as candidates, or documented sites only at first?
 4. Material list: add specimen minerals (thulite, fluorite, barite, beryl, kyanite, garnet) alongside gems, or gems only?
+
+## Decisions and what v1 does (2026-12-22)
+
+**Decisions:**
+- **Region:** the whole state for the map and "sites"; east-side rivers later.
+- **Old metal mines:** map-only.
+- **Candidates:** documented sites only for now; host-rock areas come later.
+- **Materials:** specimen minerals included.
+
+**What v1 does:**
+- **Statewide base** (`gold fetch --only geology_units_east padus_state claims_active_state`, then `gold build --only statewide`): east-side 1:100k geology (33,085 units) built with the same rock classification as the west, statewide PAD-US fee land, all 39 counties, reservations (30), and 2,624 active BLM claims. The west-only layers used by gold and rivers are unchanged.
+- **Sites** (`gold build --only mineral_sites`):
+  - 327 collectible sites (237 east of the crest) and 1,847 old metal mines kept for reference.
+  - Materials: agate and jasper, opal, petrified or opalized wood, jade, quartz crystals and amethyst, turquoise, garnet, beryl, fluorite, barite, thulite and epidote, the kyanite group, olivine, pegmatite mica and feldspar, and soapstone or serpentine.
+  - Industrial records (diatomite with opal nodules, pumice, building stone) are left out.
+  - MRDS repeats of state records are dropped.
+- **Each site gets:**
+  - Land status: tribal, NPS, FWS, military and state parks are closed (a named state park closes even if the point falls off its parcel). BLM land is open, with the petrified-wood limit. National forest is open. DNR and WDFW land are "verify". No public record means private.
+  - An "active claim within 400 m" flag.
+  - Straight-line road and trail distance.
+  - Elevation from 3DEP.
+  - A season estimate from elevation and side of the crest.
+- **Score:** record quality (specific material, real description, location accuracy) 35%, nearby sites with the same material 20%, host rock within 1 km 15%, access 15%, material appeal 15%.
+- **Runs** (`gold rocks run --zip … --kind sites`): rank documented sites, with a terrain tint around each one and notes from prompt `rocks-sites-v1`.
+- **Map layer:** `runs/_layers/mineral_sites.geojson` (regenerate with `gold layers`). It's a "Mineral sites" toggle in both modes, coloured by gem, specimen, carving stone or old mine, with a red ring on closed land, and the record, land status and claim flag on click.
+- **Checks:** Ginkgo is closed. Red Top, Denny Mountain and the Snoqualmie Pass crystal sites are open (national forest). The state's Saddle Mountains point falls off BLM land, so it shows as private, and that may be a location problem in the record.
+
+**Not yet:** host-rock areas without a documented site, SNOTEL snow data, east-side rivers, and a per-material holdout test.

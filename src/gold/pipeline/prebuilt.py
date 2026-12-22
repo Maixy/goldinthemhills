@@ -16,9 +16,9 @@ from gold.fetch import download
 REPO = "Maixy/goldinthemhills"
 # The current snapshot. To publish a new one: tar -C data -cf data-build.tar build, create a
 # release with that file attached, then update TAG and SHA256 here.
-TAG = "data-2026-12-21"
+TAG = "data-2026-12-22"
 ASSET = "data-build.tar"
-SHA256 = "b443d5a1db986b9dd6049cfc632c2458be146db98a05f70f689b05cbc278092f"
+SHA256 = "37f983899e91119fa020e32067c01eb48db4bb7d44d3f65c955898b978361094"
 
 
 def fetch_prebuilt(tag: str = TAG, sha256: str | None = SHA256, force: bool = False) -> None:

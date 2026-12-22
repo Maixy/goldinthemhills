@@ -3,7 +3,7 @@ import { type GeoJSONSource, type Map as MLMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "./style.css";
-import type { BeachEvidence, GoDay, Result, RiverEvidence, RockNote, Run, RunIndexEntry, Spot, Water } from "./types";
+import type { BeachEvidence, GoDay, Result, RiverEvidence, RockNote, Run, RunIndexEntry, SiteEvidence, Spot, Water } from "./types";
 
 // Vite pre-bundles maplibre-gl, which breaks its default worker lookup; point it at the file.
 maplibregl.setWorkerUrl(workerUrl);
@@ -84,6 +84,7 @@ const filters = { showPrivate: false, openNow: false, hikeMi: 2, sort: "score" a
 
 const isBeach = () => run?.kind === "beach-agates";
 const isRock = () => run?.mode === "rockhounding";
+const isSites = () => run?.kind === "sites";
 
 // Straight-line walk: from the nearest public beach access point (beaches) or road (streams).
 function accessKm(r: Result): number | null {
@@ -93,6 +94,7 @@ function accessKm(r: Result): number | null {
 
 function goodDay(r: Result): boolean {
   if (isBeach()) return (r.calendar?.days ?? []).some((d) => d.rating === "great" || d.rating === "good");
+  if (isSites()) return ((r.evidence as unknown as SiteEvidence).terrain.season_months ?? []).includes(new Date().getMonth() + 1);
   if (isRock()) return r.water?.now?.level === "low" || r.water?.now?.level === "very low";
   return season(r).openNow === true;
 }
@@ -224,7 +226,9 @@ function drawMap(list: Result[]) {
 const RATING_CLS: Record<string, string> = { great: "open", good: "open", fair: "varies", poor: "unknown" };
 const MATERIAL_LABEL: Record<string, string> = {
   jade: "Jade", petrified_wood: "Petrified wood", agate_jasper: "Agate & jasper", crystals: "Quartz crystals",
-  garnet: "Garnet", other_gems: "Other gems",
+  garnet: "Garnet", other_gems: "Other gems", opal: "Opal", turquoise: "Turquoise", beryl: "Beryl",
+  fluorite: "Fluorite", barite: "Barite", thulite_epidote: "Thulite & epidote", kyanite: "Kyanite group",
+  olivine: "Olivine", mica_feldspar: "Mica & feldspar", soapstone: "Soapstone & serpentine", gem_unspecified: "Gem",
 };
 
 function rockChips(r: Result): string {
@@ -234,6 +238,13 @@ function rockChips(r: Result): string {
     const best = (r.calendar?.days ?? []).find((d) => d.rating === "great") ?? (r.calendar?.days ?? []).find((d) => d.rating === "good");
     const day = best ? `<span class="chip ${RATING_CLS[best.rating]}">${best.rating === "great" ? "Great" : "Good"} day: ${esc(dayName(best.date))}</span>` : "";
     return land + day;
+  }
+  if (isSites()) {
+    const e = r.evidence as unknown as SiteEvidence;
+    const inSeason = (e.terrain.season_months ?? []).includes(new Date().getMonth() + 1);
+    return land + (r.materials ?? []).map((m) => `<span class="chip mat">${esc(MATERIAL_LABEL[m] ?? m)}</span>`).join("") +
+      (e.land.active_mining_claim_within_400m ? `<span class="chip closed">Active claim nearby</span>` : "") +
+      `<span class="chip ${inSeason ? "open" : "unknown"}" title="${esc(e.terrain.likely_season)}">${inSeason ? "In season" : "Out of season"}</span>`;
   }
   return land + (r.materials ?? []).map((m) => `<span class="chip mat">${esc(MATERIAL_LABEL[m] ?? m)}</span>`).join("") + waterChip(r.water);
 }
@@ -461,7 +472,23 @@ function renderRockDetail(r: Result) {
   el.hidden = false;
   const n = r.note as unknown as RockNote | null;
   let body = "";
-  if (isBeach()) {
+  if (isSites()) {
+    const e = r.evidence as unknown as SiteEvidence;
+    body = `
+      ${spotsHtml(r)}
+      <h4>The record</h4>
+      <p><b>${esc(e.site.materials)}</b>${e.site.recorded_as ? ` <span class="muted">(recorded as ${esc(e.site.recorded_as)})</span>` : ""}</p>
+      ${e.site.description ? `<p>“${esc(e.site.description)}”</p>` : ""}
+      <p class="muted small">${esc(e.site.source)}${e.site.location ? ` · ${esc(e.site.location)}` : ""}${e.site.location_accuracy ? ` · location: ${esc(e.site.location_accuracy)}` : ""}</p>
+      <h4>Why it scored this way</h4>
+      ${Object.entries(e.score.components_0_to_1).map(([k, v]) => bar(k.replace(/_/g, " "), v)).join("")}
+      ${e.nearby_sites_same_material_within_5km?.length ? `<h4>Nearby sites with the same material</h4><ul>${e.nearby_sites_same_material_within_5km.map((n) => `<li>${esc(n.name)} <span class="muted">${n.distance_km} km · ${esc(n.materials)}</span></li>`).join("")}</ul>` : ""}
+      <h4>Terrain and season</h4><p>Elevation ${e.terrain.elevation_m ?? "?"} m · best ${esc(e.terrain.likely_season)}${e.site.east_of_cascades ? " · east of the Cascades" : ""}</p>
+      ${e.rock_within_1km ? `<p class="muted small">Rock within 1 km: ${esc(e.rock_within_1km)}</p>` : ""}
+      <h4>Land and access</h4>
+      <p>${esc(e.land.reason)}. ${esc(e.land.note)}${e.land.active_mining_claim_within_400m ? " An active mining claim is within 400 m: stay off claimed ground unless the claimant agrees." : ""}</p>
+      <p>${mi(e.access.straight_line_km_to_road)} from a road, ${mi(e.access.straight_line_km_to_trail)} from a trail (straight line).</p>`;
+  } else if (isBeach()) {
     const e = r.evidence as unknown as BeachEvidence;
     const sup = e.sediment_supply;
     body = `
@@ -493,7 +520,7 @@ function renderRockDetail(r: Result) {
   el.innerHTML = `
     <button class="close" aria-label="Close">×</button>
     <h2>${esc(r.stream)}</h2>
-    <div class="sub">${esc(r.county)} County · score <b>${r.score}</b> (top ${Math.max(0.1, 100 - (r.evidence.score as unknown as { percentile_in_western_wa: number }).percentile_in_western_wa).toFixed(1)}% in western WA)</div>
+    <div class="sub">${esc(r.county)} County · score <b>${r.score}</b> (top ${Math.max(0.1, 100 - ((r.evidence.score as unknown as { percentile_in_western_wa?: number; percentile_in_washington?: number }).percentile_in_western_wa ?? (r.evidence.score as unknown as { percentile_in_washington: number }).percentile_in_washington)).toFixed(1)}% in ${isSites() ? "Washington" : "western WA"})</div>
     <div class="row3">${chips(r)}</div>
     ${rockNoteHtml(n, r)}
     ${body}
@@ -528,8 +555,8 @@ function select(id: string, fly: boolean) {
 function verdictLine(r: Run): string {
   if (r.mode === "rockhounding") {
     const best = r.counts.score_max_in_radius ?? 0;
-    const what = r.kind === "beach-agates" ? "beach" : "stream";
-    return best >= 60 ? `Strong area: the best ${what} here scores ${best}, among the top in western Washington.`
+    const what = r.kind === "beach-agates" ? "beach" : r.kind === "sites" ? "site" : "stream";
+    return best >= 60 ? `Strong area: the best ${what} here scores ${best}, among the top in ${r.kind === "sites" ? "Washington" : "western Washington"}.`
       : best >= 45 ? `Moderate area: the best ${what} scores ${best}.` : `Thin area: nothing scores above ${best}; consider a larger radius.`;
   }
   const best = r.counts.score_max_in_radius ?? 0;
@@ -548,9 +575,10 @@ async function loadRun(id: string) {
   $<HTMLElement>("#detail").hidden = true;
   filters.hikeMi = run.params.max_hike_mi ?? 2;
   const c = run.counts;
-  const checked = isBeach() ? `${c.shore_units_in_radius?.toLocaleString()} shoreline units checked · ${c.closed_excluded?.toLocaleString()} closed`
+  const checked = isSites() ? `${c.sites_in_radius?.toLocaleString()} documented sites in range · ${c.closed_excluded?.toLocaleString()} closed`
+    : isBeach() ? `${c.shore_units_in_radius?.toLocaleString()} shoreline units checked · ${c.closed_excluded?.toLocaleString()} closed`
     : `${c.reaches_in_radius?.toLocaleString()} stream segments checked · ${c.closed_land_excluded?.toLocaleString()} on closed land excluded`;
-  $<HTMLElement>("#f-open-label").textContent = isBeach() ? "Good day this week" : isRock() ? "Low water now" : "Open now only";
+  $<HTMLElement>("#f-open-label").textContent = isSites() ? "In season now" : isBeach() ? "Good day this week" : isRock() ? "Low water now" : "Open now only";
   if (isBeach()) filters.hikeMi = 0.75;  // runs pick beaches within 1.5 km of a public access point
   $<HTMLElement>("#run-meta").innerHTML = `
     ${run.label ? `<b>${esc(run.label)}</b><br>` : ""}ZIP <b>${esc(run.params.zip)}</b>, ${run.params.miles} mi · ${new Date(run.created).toLocaleDateString()}<br>
@@ -600,12 +628,57 @@ $<HTMLInputElement>("#f-hike").addEventListener("input", (e) => {
   renderList();
 });
 $<HTMLSelectElement>("#f-sort").addEventListener("change", (e) => { filters.sort = (e.target as HTMLSelectElement).value as "score" | "distance"; renderList(); });
-document.querySelectorAll<HTMLButtonElement>("#basemap-toggle button").forEach((b) =>
+// --- statewide mineral sites layer (both modes) ----------------------------------------------------
+
+const GROUP_COLOR: Record<string, string> = { gem: "#8e44ad", specimen: "#16a085", carving: "#7f8c8d", mine: "#a0522d" };
+let mineralsOn = false;
+
+async function toggleMinerals(on: boolean) {
+  mineralsOn = on;
+  $<HTMLButtonElement>("#minerals-toggle").classList.toggle("on", on);
+  if (!map.getSource("minerals")) {
+    const res = await fetch("/_layers/mineral_sites.geojson");
+    if (!res.ok || !res.headers.get("content-type")?.includes("json")) {
+      $<HTMLButtonElement>("#minerals-toggle").title = "Build it with: uv run gold build --only mineral_sites";
+      return;
+    }
+    map.addSource("minerals", { type: "geojson", data: await res.json() });
+    map.addLayer({ id: "minerals", type: "circle", source: "minerals", paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, ["match", ["get", "group"], "mine", 2, 3.5], 12, ["match", ["get", "group"], "mine", 4, 7]],
+      "circle-color": ["match", ["get", "group"], "gem", GROUP_COLOR.gem, "specimen", GROUP_COLOR.specimen, "carving", GROUP_COLOR.carving, GROUP_COLOR.mine],
+      "circle-opacity": ["match", ["get", "group"], "mine", 0.55, 0.9],
+      "circle-stroke-width": ["case", ["==", ["get", "legal"], "closed"], 1.5, 0.8],
+      "circle-stroke-color": ["case", ["==", ["get", "legal"], "closed"], "#c0392b", "#ffffff"],
+    } });
+    map.on("click", "minerals", (e) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      const p = f.properties as Record<string, string>;
+      const coords = (f.geometry as GeoJSON.Point).coordinates as [number, number];
+      new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(coords).setHTML(`
+        <b>${esc(p.name)}</b><br><span class="muted">${esc(p.materials)}</span>
+        ${p.description && p.description !== "null" ? `<p>${esc(p.description)}</p>` : ""}
+        <p><span class="chip ${(LAND[p.legal] ?? ["", "unknown"])[1]}">${esc(p.legal === "open" ? "Collecting allowed" : (LAND[p.legal] ?? [p.legal])[0])}</span>
+        ${p.claim === "true" ? `<span class="chip closed">Active claim nearby</span>` : ""}</p>
+        <p class="muted small">${esc(p.legal_reason)}<br>${esc(p.source)}${p.group === "mine" ? " · old mine: reference only; never enter openings" : ""}</p>`).addTo(map);
+    });
+    map.on("mouseenter", "minerals", () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", "minerals", () => (map.getCanvas().style.cursor = ""));
+  }
+  map.setLayoutProperty("minerals", "visibility", on ? "visible" : "none");
+}
+
+$<HTMLButtonElement>("#minerals-toggle").addEventListener("click", () => {
+  const go = () => toggleMinerals(!mineralsOn);
+  if (mapReady) go(); else map.once("load", go);
+});
+
+document.querySelectorAll<HTMLButtonElement>("#basemap-toggle button[data-base]").forEach((b) =>
   b.addEventListener("click", () => {
     const base = b.dataset.base!;
     map.setLayoutProperty("topo", "visibility", base === "topo" ? "visible" : "none");
     map.setLayoutProperty("imagery", "visibility", base === "imagery" ? "visible" : "none");
-    document.querySelectorAll("#basemap-toggle button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll("#basemap-toggle button[data-base]").forEach((x) => x.classList.toggle("on", x === b));
   }));
 
 init();
