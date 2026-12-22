@@ -21,7 +21,7 @@ from gold.rocks import timing
 from gold.rocks.build import EXPOSURE_NAME, LEGAL_NOTES, SED_SOURCE, WEIGHTS
 
 MI_TO_KM = 1.609344
-DEFAULT_PROMPT_SET = "rocks-v1"
+DEFAULT_PROMPT_SET = "rocks-v2"
 NOT_BEACH = {"Mud flat", "Estuary wetland", "Channel", "Man-made"}
 DEFAULT_STATUSES = {"open", "check", "verify", "unknown"}
 MAX_ACCESS_KM = 1.5
